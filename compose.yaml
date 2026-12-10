@@ -1,0 +1,45 @@
+services:
+  api:
+    build:
+      context: ./api
+      target: development
+    command: air -c .air.toml
+    environment:
+      PORT: ${API_PORT:-8080}
+    ports:
+      - "${API_PORT:-8080}:8080"
+    volumes:
+      - ./api:/app
+      - go-modules:/go/pkg/mod
+      - go-build-cache:/root/.cache/go-build
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  mobile:
+    profiles: ["mobile"]
+    build:
+      context: ./mobile
+      target: development
+    command: npm run start -- --lan
+    environment:
+      EXPO_PUBLIC_API_URL: ${EXPO_PUBLIC_API_URL:-http://localhost:8080}
+      EXPO_NO_TELEMETRY: "1"
+      WATCHPACK_POLLING: "true"
+    ports:
+      - "${EXPO_PORT:-8081}:8081"
+    volumes:
+      - ./mobile:/app
+      - mobile-node-modules:/app/node_modules
+    stdin_open: true
+    tty: true
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  go-modules:
+  go-build-cache:
+  mobile-node-modules:

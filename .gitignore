@@ -1,0 +1,15 @@
+.DS_Store
+.env
+.env.local
+
+# React Native / Expo
+mobile/node_modules/
+mobile/.expo/
+mobile/dist/
+mobile/web-build/
+
+# Go
+api/bin/
+api/tmp/
+api/coverage.out
+
