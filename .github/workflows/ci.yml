@@ -48,6 +48,9 @@ jobs:
   mobile:
     name: React Native
     runs-on: ubuntu-latest
+    env:
+      EXPO_NO_DOTENV: "1"
+      EXPO_NO_TELEMETRY: "1"
     defaults:
       run:
         working-directory: mobile
@@ -71,7 +74,6 @@ jobs:
       - name: Export iOS bundle
         env:
           EXPO_PUBLIC_API_URL: http://localhost:8080
-          EXPO_NO_TELEMETRY: "1"
         run: npx expo export --platform ios --output-dir dist
 
   docker:
