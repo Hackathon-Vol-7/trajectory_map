@@ -1,5 +1,7 @@
 # Track Mapping
 
+[![CI](https://github.com/Hackathon-Vol-7/trajectory_map/actions/workflows/ci.yml/badge.svg)](https://github.com/Hackathon-Vol-7/trajectory_map/actions/workflows/ci.yml)
+
 React Native（Expo）製モバイルアプリと Go API のスターターです。開発環境の差を小さくするため、API と必要に応じて Metro 開発サーバーを Docker Compose で起動できます。
 
 ## 技術スタック
@@ -219,6 +221,40 @@ Go の Dockerfile はマルチステージ構成です。開発用ツールを�
 docker build --target production -t track-mapping-api:latest ./api
 docker run --rm -p 8080:8080 track-mapping-api:latest
 ```
+
+## CI
+
+GitHub Actions は、`main` ブランチへの push と `main` 向け Pull Request で自動実行されます。
+
+| ジョブ | 確認内容 |
+| --- | --- |
+| Go API | `gofmt`、`go vet`、race detector付きテスト、カバレッジ生成 |
+| React Native | `npm ci`、Expo依存関係チェック、iPhone向けJavaScriptバンドル生成 |
+| Docker | Go APIの`production`イメージがビルドできることを確認 |
+
+実行結果はGitHubリポジトリの Actions タブ、またはREADME上部のCIバッジから確認できます。Pull Requestでは、CIがすべて成功してからマージしてください。
+
+```bash
+# CIに近いGoの確認をローカルで実行
+cd api
+gofmt -l .
+go vet ./...
+go test -race ./...
+
+# CIに近いReact Nativeの確認をローカルで実行
+cd ../mobile
+npm ci
+npx expo install --check
+npx expo export --platform ios --output-dir dist
+
+# 本番用Dockerイメージを確認
+cd ..
+docker build --target production -t track-mapping-api:ci ./api
+```
+
+### CDについて
+
+ハッカソン期間中はデプロイ先を設けないため、CDは設定していません。公開先が決まった場合は、現在のCIで検証した`production`イメージをレジストリへ公開し、配備するジョブを追加します。
 
 ## トラブルシューティング
 
