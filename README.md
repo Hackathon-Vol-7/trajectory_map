@@ -35,20 +35,60 @@ Docker は、Go や Node.js のバージョン、依存パッケージ、起動�
 - モバイル確認用に Expo Go、または Xcode / Android Studio
 - Metro をホストで動かす場合は Node.js 22 と npm
 
-## 最短の起動手順（推奨）
+## Docker の初回準備
 
-### 1. 環境変数を用意する
+### 1. Docker Desktop を起動する
+
+Docker Desktop をインストールして起動します。Mac の場合は Applications から Docker を開き、メニューバーの Docker アイコンが起動完了になるまで待ちます。Windows の場合はスタートメニューから Docker Desktop を開きます。
+
+ターミナルで次のコマンドが成功すれば準備完了です。
+
+```bash
+docker --version
+docker compose version
+docker info
+```
+
+`Cannot connect to the Docker daemon` と表示された場合は、Docker Desktop が起動していません。Docker Desktop を起動してから、もう一度実行してください。
+
+### 2. プロジェクトのディレクトリへ移動する
+
+```bash
+cd track_mapping
+```
+
+この README と `compose.yaml` があるディレクトリで Docker コマンドを実行します。
+
+### 3. 環境変数を用意する
+
+初回だけ `.env.example` をコピーします。
 
 ```bash
 cp .env.example .env
 ```
 
-### 2. Go API を Docker で起動する
+## 開発環境の立ち上げ方（推奨）
+
+React Native のエミュレーターはホスト側で動かし、Go API を Docker で動かします。
+
+### 1. Go API を Docker で起動する
+
+プロジェクトのルートで実行します。
 
 ```bash
 docker compose up --build api
 # または make up
 ```
+
+初回の `--build` では Go のイメージと依存関係をダウンロードするため、数分かかることがあります。起動後はこのターミナルに API のログが表示されます。
+
+別のターミナルで起動状態を確認できます。
+
+```bash
+docker compose ps
+```
+
+`api` の STATUS が `Up` または `healthy` なら起動しています。
 
 API の確認:
 
@@ -57,9 +97,9 @@ curl http://localhost:8080/health
 curl http://localhost:8080/api/hello
 ```
 
-Go ファイルを変更すると Air が自動で再ビルド・再起動します。
+Go ファイルを変更すると Air が自動で再ビルド・再起動します。ログ表示を終了してコンテナも止める場合は `Ctrl + C` を押します。
 
-### 3. React Native をホストで起動する
+### 2. React Native をホストで起動する
 
 別のターミナルで実行します。
 
@@ -70,6 +110,45 @@ npm start
 ```
 
 表示された案内から、`i` で iOS Simulator、`a` で Android Emulator、QR コードで Expo Go を開けます。
+
+## バックグラウンドで Docker を起動する
+
+ターミナルを閉じても API を動かしたい場合は `-d` を付けます。
+
+```bash
+docker compose up -d --build api
+```
+
+バックグラウンド起動後のログは次のコマンドで確認します。ログ表示だけを終了するときは `Ctrl + C` を押します。この操作ではコンテナは停止しません。
+
+```bash
+docker compose logs -f api
+```
+
+停止するときはプロジェクトのルートで次を実行します。
+
+```bash
+docker compose down
+```
+
+## 2回目以降の立ち上げ方
+
+Docker Desktop を起動した後、プロジェクトのルートで次を実行するだけです。
+
+```bash
+# APIを起動
+docker compose up api
+
+# React Nativeを別ターミナルで起動
+cd mobile
+npm start
+```
+
+Dockerfile、`go.mod`、`package.json` など依存関係に関するファイルを変更した場合は、`--build` を付けてイメージを作り直してください。
+
+```bash
+docker compose up --build api
+```
 
 ## Metro も Docker で起動する場合
 
@@ -103,11 +182,20 @@ EXPO_PUBLIC_API_URL=http://10.0.2.2:8080 npm start
 ## よく使う Docker コマンド
 
 ```bash
+# 起動状態を確認
+docker compose ps
+
 # API をバックグラウンド起動
 docker compose up -d --build api
 
 # ログを見る
 docker compose logs -f api
+
+# API を再起動
+docker compose restart api
+
+# API コンテナ内でシェルを開く
+docker compose exec api sh
 
 # Go のテストを実行
 docker compose run --rm api go test ./...
