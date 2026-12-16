@@ -1,12 +1,14 @@
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, SafeAreaView, StyleSheet, Text, View } from "react-native";
+import LaunchSplash from "./src/components/LaunchSplash";
 
 const apiUrl = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:8080";
 
 export default function App() {
   const [message, setMessage] = useState("API に接続しています…");
   const [loading, setLoading] = useState(true);
+  const [showSplash, setShowSplash] = useState(true);
 
   useEffect(() => {
     fetch(`${apiUrl}/api/hello`)
@@ -18,6 +20,10 @@ export default function App() {
       .catch(() => setMessage("API に接続できません。README の接続先設定を確認してください。"))
       .finally(() => setLoading(false));
   }, []);
+
+  if (showSplash) {
+    return <LaunchSplash onFinish={() => setShowSplash(false)} />;
+  }
 
   return (
     <SafeAreaView style={styles.container}>
