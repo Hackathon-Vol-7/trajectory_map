@@ -29,7 +29,7 @@ async function launch(t) {
   const sample = () => ({ coords: { ...location, altitude: null, heading: null, speed: null, altitudeAccuracy: null }, timestamp: Date.now() });
   const console = new VirtualConsole();
   console.on('jsdomError', error => errors.push(error.message));
-  const dom = new JSDOM(html.replace(/<script[\s\S]*?<\/script>/g, ''), {
+  const dom = new JSDOM(html, {
     url: 'http://localhost/', runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: console,
     beforeParse(window) {
       window.matchMedia = () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} });
