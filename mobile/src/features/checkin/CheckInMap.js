@@ -23,8 +23,12 @@ export default function CheckInMap({ initialGame, user, repository, locationServ
   const back = useCallback(() => { if (!action.busy) onBack(); }, [action.busy, onBack]);
   useBack(back);
   const fetchGame = useCallback(() => repository.getGame(initialGame.id), [repository, initialGame.id]);
-  const polling = usePolling(fetchGame, next => setGame(previous => next.checkedPinIds.length >= previous.checkedPinIds.length ? next : previous));
-  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
+  const polling = usePolling(fetchGame, next => setGame(previous => next.checkedPinIds.length >= previous.checkedPinIds.length ? next : previous), !completed);
+  useEffect(() => {
+    if (completed) return;
+    const timer = setInterval(() => setNow(Date.now()), rules.arrivalClockMs);
+    return () => clearInterval(timer);
+  }, [completed]);
   useEffect(() => { if (location.permission?.status === 'granted') setSheet(value => value === 'location' ? null : value); }, [location.permission?.status]);
   useEffect(() => {
     if (location.position && pendingCenter.current) { pendingCenter.current = false; setCenterRequest(value => value + 1); }

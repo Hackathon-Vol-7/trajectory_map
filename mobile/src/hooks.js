@@ -36,13 +36,18 @@ export function useBack(onBack) {
   }, [onBack]);
 }
 
-export function usePolling(fetchData, onData) {
+export function usePolling(fetchData, onData, enabled = true) {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const callback = useRef(onData);
   callback.current = onData;
   const refreshRef = useRef(() => {});
   useEffect(() => {
+    if (!enabled) {
+      refreshRef.current = () => {};
+      setLoading(false);
+      return;
+    }
     let alive = true;
     let inFlight = false;
     async function refresh() {
@@ -64,6 +69,6 @@ export function usePolling(fetchData, onData) {
     const interval = setInterval(refresh, rules.pollIntervalMs);
     const subscription = AppState.addEventListener('change', state => { if (state === 'active') refresh(); });
     return () => { alive = false; clearInterval(interval); subscription.remove(); };
-  }, [fetchData]);
+  }, [fetchData, enabled]);
   return { error, loading, refresh: useCallback(() => refreshRef.current(), []) };
 }

@@ -9,6 +9,7 @@ export const rules = Object.freeze({
   allowedClockSkewMs: 5_000,
   locationTimeoutMs: 15_000,
   pollIntervalMs: 5_000,
+  arrivalClockMs: 1_000,
   inviteDebounceMs: 300,
   undoLimit: 30,
 });

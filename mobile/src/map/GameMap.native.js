@@ -9,15 +9,18 @@ export default function GameMap({ pins, checkedPinIds = [], selectedPinId, onSel
   const ready = useRef(false);
   const currentPosition = useRef(position);
   currentPosition.current = position;
+  const currentRegion = useRef(region);
+  currentRegion.current = region;
   const coordinates = pins.length > 2 ? [...pins, pins[0]] : pins;
   const fit = () => {
     if (pins.length > 1) map.current?.fitToCoordinates(pins, { edgePadding: { top: 110, right: 40, bottom: bottomPadding + 30, left: 40 }, animated: false });
   };
+  // Only an explicit centerRequest moves the camera; polled region/pins/position updates must not.
   useEffect(() => {
     if (centerRequest && ready.current && currentPosition.current) {
-      map.current?.animateToRegion({ ...region, ...currentPosition.current }, 400);
+      map.current?.animateToRegion({ ...currentRegion.current, ...currentPosition.current }, 400);
     }
-  }, [centerRequest, region]);
+  }, [centerRequest]);
   return <MapView ref={map} style={StyleSheet.absoluteFill} initialRegion={region}
     onMapReady={() => { ready.current = true; fit(); }} showsCompass={false} showsMyLocationButton={false}
     onPress={event => { if (editable && event.nativeEvent.action !== 'marker-press') onMapPress?.(event.nativeEvent.coordinate); }}

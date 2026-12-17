@@ -3,7 +3,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { JSDOM, VirtualConsole } from 'jsdom';
-import { demoChallenge } from '../../src/config.mjs';
+import { demoChallenge, rules } from '../../src/config.mjs';
+
+// react-native-web Pressable applies new `disabled`/`onPress` in a passive effect, so a click
+// sent right after the DOM changes can hit the previous configuration. Let effects flush first.
+const effectSettleMs = 50;
+const afterClickMs = 40;
+const screenTimerDelays = [rules.pollIntervalMs, rules.arrivalClockMs];
 
 const exportDir = process.env.APP_EXPORT_DIR || path.resolve('dist-web');
 const html = fs.readFileSync(path.join(exportDir, 'index.html'), 'utf8');
@@ -26,12 +32,17 @@ async function launch(t) {
   let permission = 'prompt';
   let location = { ...demoChallenge.initialPins[0], accuracy: 8 };
   let clipboard = '';
+  const intervals = new Map();
   const sample = () => ({ coords: { ...location, altitude: null, heading: null, speed: null, altitudeAccuracy: null }, timestamp: Date.now() });
   const console = new VirtualConsole();
   console.on('jsdomError', error => errors.push(error.message));
   const dom = new JSDOM(html, {
     url: 'http://localhost/', runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: console,
     beforeParse(window) {
+      const setInterval = window.setInterval.bind(window);
+      const clearInterval = window.clearInterval.bind(window);
+      window.setInterval = (handler, delay, ...args) => { const id = setInterval(handler, delay, ...args); intervals.set(id, delay); return id; };
+      window.clearInterval = id => { intervals.delete(id); clearInterval(id); };
       window.matchMedia = () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} });
       window.ResizeObserver = function () { return { observe() {}, unobserve() {}, disconnect() {} }; };
       Object.defineProperty(window.navigator, 'permissions', { value: { query: async () => ({ state: permission }) } });
@@ -51,19 +62,22 @@ async function launch(t) {
   const text = () => document.body.textContent;
   const click = async label => {
     await eventually(() => button(label), `Button not found: ${label}`);
+    await new Promise(resolve => setTimeout(resolve, effectSettleMs));
+    assert.ok(button(label), `Button disappeared: ${label}`);
     assert.notEqual(button(label).getAttribute('aria-disabled'), 'true', `Disabled button: ${label}`);
     button(label).click();
-    await new Promise(resolve => setTimeout(resolve, 40));
+    await new Promise(resolve => setTimeout(resolve, afterClickMs));
   };
   const fill = async (label, value) => {
     const input = document.querySelector(`input[aria-label="${label}"]`);
     assert.ok(input, `Input not found: ${label}`);
     Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set.call(input, value);
     input.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
-    await new Promise(resolve => setTimeout(resolve, 40));
+    await new Promise(resolve => setTimeout(resolve, afterClickMs));
   };
   await eventually(() => text().includes('誰と描く？'), errors.join('\n'));
   return { click, fill, button, text, errors, watchers,
+    screenTimers: () => [...intervals.values()].filter(delay => screenTimerDelays.includes(delay)),
     move: next => { location = { ...next, accuracy: next.accuracy ?? 8 }; for (const receive of watchers.values()) receive(sample()); },
     clipboard: () => clipboard,
   };
@@ -120,9 +134,11 @@ test('create, edit, confirm, request location, check in all pins and resume the 
   await eventually(() => app.text().includes('すべての地点に到達！'));
   assert.ok(app.text().includes('5 / 5'));
   await eventually(() => app.watchers.size === 0, 'Location watcher must be removed on completion');
+  await eventually(() => app.screenTimers().length === 0, 'Polling and clock timers must stop on completion');
   await app.click('戻る');
   await app.click('チェックインを再開する');
   await eventually(() => app.text().includes('すべての地点に到達！'));
+  assert.deepEqual(app.screenTimers(), [], 'A completed game must not start polling or clock timers');
   assert.equal(app.button('計画を確認する →'), undefined);
   assert.deepEqual(app.errors, []);
 });
