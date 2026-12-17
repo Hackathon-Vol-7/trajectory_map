@@ -1,0 +1,106 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { BottomSheet, Button, IconButton, Message, textStyles } from '../../components/ui';
+import LocationPermissionSheet from '../../components/LocationPermissionSheet';
+import MapLayout from '../../map/MapLayout';
+import { useLocation } from '../../services/useLocation';
+import { useAsyncAction, useBack, usePolling } from '../../hooks';
+import { arrivalState, distanceMeters } from '../../domain.mjs';
+import { rules } from '../../config.mjs';
+import { colors } from '../../theme';
+
+export default function CheckInMap({ initialGame, user, repository, locationService, onBack, onComplete, explainLocation }) {
+  const [game, setGame] = useState(initialGame);
+  const [selected, setSelected] = useState(() => initialGame.pins.find(pin => !initialGame.checkedPinIds.includes(pin.id))?.id ?? initialGame.pins[0].id);
+  const [sheet, setSheet] = useState(explainLocation ? 'location' : null);
+  const [now, setNow] = useState(Date.now());
+  const [centerRequest, setCenterRequest] = useState(0);
+  const pendingCenter = useRef(false);
+  const notified = useRef(false);
+  const action = useAsyncAction();
+  const completed = game.status === 'completed';
+  const location = useLocation(locationService, !completed);
+  const back = useCallback(() => { if (!action.busy) onBack(); }, [action.busy, onBack]);
+  useBack(back);
+  const fetchGame = useCallback(() => repository.getGame(initialGame.id), [repository, initialGame.id]);
+  const polling = usePolling(fetchGame, next => setGame(previous => next.checkedPinIds.length >= previous.checkedPinIds.length ? next : previous), !completed);
+  useEffect(() => {
+    if (completed) return;
+    const timer = setInterval(() => setNow(Date.now()), rules.arrivalClockMs);
+    return () => clearInterval(timer);
+  }, [completed]);
+  useEffect(() => { if (location.permission?.status === 'granted') setSheet(value => value === 'location' ? null : value); }, [location.permission?.status]);
+  useEffect(() => {
+    if (location.position && pendingCenter.current) { pendingCenter.current = false; setCenterRequest(value => value + 1); }
+  }, [location.position]);
+  useEffect(() => {
+    if (completed && !notified.current) { notified.current = true; action.run(() => onComplete(game)); }
+  }, [completed, game, onComplete, action.run]);
+  const pin = game.pins.find(item => item.id === selected) ?? game.pins[0];
+  const pinIndex = game.pins.findIndex(item => item.id === pin.id);
+  const checked = game.checkedPinIds.includes(pin.id);
+  const arrival = arrivalState(pin, location.position, rules, now);
+  const permitted = location.permission?.status === 'granted';
+  const eligible = permitted && !location.error && !location.busy && arrival.eligible && !checked && !completed;
+  async function checkIn() {
+    if (!eligible) return;
+    const next = await action.run(() => repository.checkIn({ gameId: game.id, userId: user.id, pinId: pin.id, position: location.position }));
+    if (next) {
+      setGame(next);
+      const nextPin = next.pins.find(item => !next.checkedPinIds.includes(item.id));
+      if (nextPin) setSelected(nextPin.id);
+    }
+  }
+  function locate() {
+    if (!permitted) { setSheet('location'); return; }
+    if (location.position) setCenterRequest(value => value + 1);
+    else { pendingCenter.current = true; location.retry(); }
+  }
+  const distance = arrival.distance === null ? '—' : `${Math.round(arrival.distance)} m`;
+  const accuracy = Number.isFinite(location.position?.accuracy) ? `±${Math.round(location.position.accuracy)} m` : '—';
+  const stateText = checked ? '到達済み' : !permitted ? '位置情報を許可してください' : location.busy ? '現在地を取得しています…' : location.error || arrival.reason;
+  return <>
+    <MapLayout title="チェックイン" onBack={back} onLocate={locate}
+      right={<IconButton name="menu" label="地点一覧" onPress={() => setSheet('pins')} />}
+      mapProps={{ pins: game.pins, checkedPinIds: game.checkedPinIds, selectedPinId: selected, onSelectPin: setSelected,
+        region: game.challenge.initialRegion, position: location.position, centerRequest, editable: false }}>
+      <View style={styles.row}><Text style={[textStyles.heading, styles.grow]}>{completed ? 'すべての地点に到達！' : `ピン${pinIndex + 1}にチェックイン`}</Text><Text style={textStyles.purple}>{game.checkedPinIds.length} / {game.pins.length}</Text></View>
+      <View style={styles.progress} accessibilityLabel={`${game.pins.length}地点中${game.checkedPinIds.length}地点に到達`}>
+        {game.pins.map((item, index) => <View key={item.id} style={[styles.segment, { backgroundColor: index < game.checkedPinIds.length ? colors.success : colors.line }]} />)}
+      </View>
+      <View style={[styles.arrival, { backgroundColor: eligible || checked || completed ? colors.successSoft : colors.background }]}>
+        <Text style={[styles.state, { color: eligible || checked || completed ? colors.success : colors.muted }]}>{completed ? '全地点の到達を確認しました' : stateText}</Text>
+        {!completed && <Text style={styles.distance}>距離 {distance} / 精度 {accuracy}</Text>}
+      </View>
+      <Message>{action.error || polling.error}</Message>
+      {polling.error && <Button label="進行状況を再取得" variant="ghost" onPress={polling.refresh} />}
+      {!completed && <Text style={styles.notice}>安全な場所で立ち止まって操作してください</Text>}
+      {completed ? <Button label="結果を見る →" onPress={() => action.run(() => onComplete(game))} busy={action.busy} />
+        : !permitted ? <Button label="位置情報を設定する" onPress={() => setSheet('location')} />
+          : <>
+            {!checked && (!arrival.eligible || location.error) && <Button label="現在地を再取得" variant="ghost" onPress={location.retry} busy={location.busy} style={styles.retry} />}
+            <Button label={checked ? 'このピンは到達済みです' : 'チェックインする'} disabled={!eligible} busy={action.busy} onPress={checkIn} />
+          </>}
+    </MapLayout>
+    <LocationPermissionSheet visible={sheet === 'location'} onClose={() => setSheet(null)} onAllow={location.request} busy={location.busy} error={location.error} permission={location.permission} />
+    <BottomSheet visible={sheet === 'pins'} onClose={() => setSheet(null)}>
+      <Text style={textStyles.heading}>地点一覧</Text><Text style={textStyles.body}>確認するピンを選んでください。</Text>
+      {game.pins.map((item, index) => {
+        const done = game.checkedPinIds.includes(item.id);
+        const distance = distanceMeters(item, location.position);
+        return <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={`ピン${index + 1}${done ? ' 到達済み' : ''}を選択`}
+          style={styles.pinRow} onPress={() => { setSelected(item.id); setSheet(null); }}>
+          <View style={[styles.pinBadge, { backgroundColor: done ? colors.success : colors.primary }]}><Text style={styles.pinNumber}>{done ? '✓' : index + 1}</Text></View>
+          <Text style={[textStyles.label, styles.grow]}>ピン {index + 1}</Text><Text style={textStyles.body}>{done ? '到達済み' : distance === null ? '未到達' : `${Math.round(distance)} m`}</Text>
+        </Pressable>;
+      })}
+      <Button label="地図に戻る" onPress={() => setSheet(null)} />
+    </BottomSheet>
+  </>;
+}
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10 }, grow: { flex: 1 }, progress: { flexDirection: 'row', gap: 6, marginBottom: 8 }, segment: { flex: 1, height: 6, borderRadius: 4 },
+  arrival: { borderRadius: 16, paddingHorizontal: 16, paddingVertical: 18, gap: 8 }, state: { fontSize: 15, fontWeight: '700', lineHeight: 22 }, distance: { color: colors.ink, fontSize: 13, fontWeight: '600' },
+  notice: { color: colors.muted, fontSize: 12, lineHeight: 20, textAlign: 'center' }, retry: { minHeight: 36, paddingVertical: 4 },
+  pinRow: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 14, borderBottomWidth: 1, borderBottomColor: colors.line }, pinBadge: { width: 32, height: 32, borderRadius: 18, alignItems: 'center', justifyContent: 'center' }, pinNumber: { color: colors.surface, fontWeight: '800' },
+});

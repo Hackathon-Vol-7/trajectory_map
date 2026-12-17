@@ -71,6 +71,9 @@ jobs:
       - name: Check Expo dependencies
         run: npx expo install --check
 
+      - name: Test frontend logic and UI flow
+        run: npm test
+
       - name: Export iOS bundle
         env:
           EXPO_PUBLIC_API_URL: http://localhost:8080
