@@ -1,62 +1,31 @@
-import { StatusBar } from "expo-status-bar";
-import { useEffect, useState } from "react";
-import { ActivityIndicator, SafeAreaView, StyleSheet, Text, View } from "react-native";
+import { useCallback, useState } from 'react';
+import { StatusBar } from 'expo-status-bar';
+import { StyleSheet, Text, View } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import TeamMapFlow from './src/TeamMapFlow';
+import { createMockRepository } from './src/repositories/mockRepository.mjs';
+import { demoChallenge, demoUser } from './src/config.mjs';
+import { locationService } from './src/services/location';
+import { colors } from './src/theme';
 
-const apiUrl = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:8080";
-
+// Preview composition. The host supplies authentication, API and navigation.
 export default function App() {
-  const [message, setMessage] = useState("API に接続しています…");
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    fetch(`${apiUrl}/api/hello`)
-      .then((response) => {
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        return response.json();
-      })
-      .then((data) => setMessage(data.message))
-      .catch(() => setMessage("API に接続できません。README の接続先設定を確認してください。"))
-      .finally(() => setLoading(false));
-  }, []);
-
-  return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar style="dark" />
-      <View style={styles.card}>
-        <Text style={styles.title}>Track Mapping</Text>
-        {loading ? <ActivityIndicator /> : <Text style={styles.message}>{message}</Text>}
-        <Text style={styles.caption}>API: {apiUrl}</Text>
-      </View>
-    </SafeAreaView>
-  );
+  const [repository] = useState(() => createMockRepository());
+  const [completed, setCompleted] = useState(false);
+  const chooseChallenge = useCallback(async () => demoChallenge, []);
+  const onComplete = useCallback(async () => { setCompleted(true); }, []);
+  return <SafeAreaProvider>
+    <View style={styles.viewport}>
+      <SafeAreaView edges={['top']} style={styles.app}>
+        <StatusBar style="dark" />
+        <Text style={styles.preview} accessibilityLiveRegion="polite">{completed ? 'プレビュー · 全地点の到達を確認しました' : 'プレビュー · チームと進行状況は端末内のみ'}</Text>
+        <TeamMapFlow user={demoUser} repository={repository} locationService={locationService} onChooseChallenge={chooseChallenge} onComplete={onComplete} />
+      </SafeAreaView>
+    </View>
+  </SafeAreaProvider>;
 }
-
 const styles = StyleSheet.create({
-  container: {
-    alignItems: "center",
-    backgroundColor: "#eef3f8",
-    flex: 1,
-    justifyContent: "center",
-  },
-  card: {
-    backgroundColor: "white",
-    borderRadius: 16,
-    gap: 16,
-    margin: 24,
-    padding: 28,
-    width: "85%",
-  },
-  title: {
-    color: "#16324f",
-    fontSize: 28,
-    fontWeight: "700",
-  },
-  message: {
-    color: "#24445f",
-    fontSize: 18,
-  },
-  caption: {
-    color: "#718096",
-    fontSize: 12,
-  },
+  viewport: { flex: 1, backgroundColor: '#E8EDF4', alignItems: 'center' },
+  app: { flex: 1, width: '100%', maxWidth: 480, backgroundColor: colors.background },
+  preview: { textAlign: 'center', color: colors.muted, fontSize: 10, paddingVertical: 5, backgroundColor: colors.background },
 });

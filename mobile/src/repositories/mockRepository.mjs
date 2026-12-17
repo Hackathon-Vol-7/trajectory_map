@@ -1,0 +1,84 @@
+import { demoTeams, rules as defaultRules } from '../config.mjs';
+import { arrivalState, nameError, normalizeCode, planError, validCode } from '../domain.mjs';
+
+const copy = value => JSON.parse(JSON.stringify(value));
+
+export function createMockRepository({ rules = defaultRules, now = Date.now, seedTeams = demoTeams } = {}) {
+  const teams = new Map(seedTeams.map(team => [team.id, copy(team)]));
+  const games = new Map();
+  let sequence = 0;
+  const makeId = prefix => `${prefix}-${now()}-${++sequence}`;
+  const teamById = id => {
+    const team = teams.get(id);
+    if (!team) throw new Error('チームが見つかりません。');
+    return team;
+  };
+  const gameById = id => {
+    const game = games.get(id);
+    if (!game) throw new Error('ゲームが見つかりません。');
+    return game;
+  };
+  const memberOf = (team, id) => {
+    const member = team.members.find(item => item.id === id);
+    if (!member) throw new Error('このチームへの参加が必要です。');
+    return member;
+  };
+  const teamByCode = input => {
+    const code = normalizeCode(input);
+    if (!validCode(code, rules)) throw new Error('招待コードは英数字6文字で入力してください。');
+    const team = [...teams.values()].find(item => item.inviteCode === code);
+    if (!team) throw new Error('招待コードが見つかりません。コードや有効期限を確認してください。');
+    return team;
+  };
+
+  return {
+    async createTeam({ name, user }) {
+      const error = nameError(name, rules);
+      if (error) throw new Error(error);
+      const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code;
+      do {
+        code = Array.from({ length: rules.inviteLength }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join('');
+      } while ([...teams.values()].some(team => team.inviteCode === code));
+      const team = { id: makeId('team'), name: name.trim(), inviteCode: code, members: [{ ...user, role: 'leader' }] };
+      teams.set(team.id, team);
+      return copy(team);
+    },
+    async previewInvite(code) { return copy(teamByCode(code)); },
+    async joinTeam({ code, user }) {
+      const team = teamByCode(code);
+      if (!team.members.some(member => member.id === user.id)) team.members.push({ ...user, role: 'member' });
+      return copy(team);
+    },
+    async getTeam(id) { return copy(teamById(id)); },
+    async getGameForTeam(teamId) {
+      teamById(teamId);
+      return copy([...games.values()].find(game => game.teamId === teamId) ?? null);
+    },
+    async confirmPlan({ teamId, userId, challenge, pins }) {
+      const member = memberOf(teamById(teamId), userId);
+      if (member.role !== 'leader') throw new Error('計画を確定できるのはリーダーだけです。');
+      const existing = [...games.values()].find(game => game.teamId === teamId);
+      if (existing) return copy(existing);
+      const error = planError(pins, challenge);
+      if (error) throw new Error(error);
+      const game = { id: makeId('game'), teamId, challenge: copy(challenge), pins: copy(pins), status: 'active', checkedPinIds: [] };
+      games.set(game.id, game);
+      return copy(game);
+    },
+    async getGame(id) { return copy(gameById(id)); },
+    async checkIn({ gameId, userId, pinId, position }) {
+      const game = gameById(gameId);
+      memberOf(teamById(game.teamId), userId);
+      const pin = game.pins.find(item => item.id === pinId);
+      if (!pin) throw new Error('対象のピンが見つかりません。');
+      if (game.checkedPinIds.includes(pinId)) return copy(game);
+      if (game.status !== 'active') throw new Error('チェックインできる状態ではありません。');
+      const state = arrivalState(pin, position, rules, now());
+      if (!state.eligible) throw new Error(state.reason);
+      game.checkedPinIds.push(pinId);
+      if (game.checkedPinIds.length === game.pins.length) game.status = 'completed';
+      return copy(game);
+    },
+  };
+}
