@@ -4,7 +4,15 @@
     "slug": "track-mapping",
     "version": "1.0.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
+    "plugins": [
+      ["expo-location", {
+        "locationWhenInUsePermission": "ピンまでの距離と到達を確認するため、現在地を使用します。移動中の軌跡は保存しません。",
+        "isIosBackgroundLocationEnabled": false,
+        "isAndroidBackgroundLocationEnabled": false,
+        "isAndroidForegroundServiceEnabled": false
+      }]
+    ],
     "assetBundlePatterns": ["**/*"],
     "ios": {
       "supportsTablet": true
@@ -14,4 +22,3 @@
     }
   }
 }
-

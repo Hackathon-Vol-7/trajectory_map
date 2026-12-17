@@ -125,15 +125,13 @@ TBD
 
 ## Branch Structure
 
-Production Branch: main
-Development Branch: dev
+Integration Branch: main
 Feature Branch: feature/{feature_name}
 Bug Branch: bug/{bug_name}
 
 ## Branch Flow
 
-- The `dev` branch is created from the `main` branch
-- `feature/{feature_name}` branches are created from the `dev` branch
-- `bug/{bug_name}` branches are created from the `dev` branch
-- All feature and bug branches must be merged back to `dev` branch
-- The `dev` branch is periodically merged to `main` branch for releases
+- There is no deployment planned; use `main` as the integration branch without a `dev` branch.
+- `feature/{feature_name}` branches are created from the `main` branch.
+- `bug/{bug_name}` branches are created from the `main` branch.
+- All feature and bug branches must be merged back to `main` through pull requests.

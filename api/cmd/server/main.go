@@ -1,35 +1,35 @@
 package main
 
 import (
-	"encoding/json"
 	"log"
 	"net/http"
 	"os"
 	"time"
+
+	"github.com/gin-gonic/gin"
 )
 
-type response struct {
+const (
+	defaultPort       = "8080"
+	readHeaderTimeout = 5 * time.Second
+)
+
+type messageResponse struct {
 	Message string `json:"message"`
 }
 
 func main() {
 	port := os.Getenv("PORT")
 	if port == "" {
-		port = "8080"
+		port = defaultPort
 	}
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, response{Message: "ok"})
-	})
-	mux.HandleFunc("GET /api/hello", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, response{Message: "Hello from Go API!"})
-	})
+	router := newRouter()
 
 	server := &http.Server{
 		Addr:              ":" + port,
-		Handler:           withCORS(mux),
-		ReadHeaderTimeout: 5 * time.Second,
+		Handler:           router,
+		ReadHeaderTimeout: readHeaderTimeout,
 	}
 
 	log.Printf("API server listening on http://localhost:%s", port)
@@ -38,23 +38,41 @@ func main() {
 	}
 }
 
-func writeJSON(w http.ResponseWriter, status int, value any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(value); err != nil {
-		log.Printf("failed to encode response: %v", err)
+func newRouter() *gin.Engine {
+	router := gin.Default()
+	router.Use(corsMiddleware())
+
+	router.GET("/health", func(c *gin.Context) {
+		c.JSON(http.StatusOK, messageResponse{Message: "ok"})
+	})
+
+	api := router.Group("/api")
+	{
+		api.GET("/hello", func(c *gin.Context) {
+			c.JSON(http.StatusOK, messageResponse{Message: "Hello from Go API!"})
+		})
+
+		api.POST("/register", func(c *gin.Context) {
+			c.JSON(http.StatusOK, gin.H{
+				"data": "register endpoint",
+			})
+		})
 	}
+
+	return router
 }
 
-func withCORS(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-		if r.Method == http.MethodOptions {
-			w.WriteHeader(http.StatusNoContent)
+func corsMiddleware() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Header("Access-Control-Allow-Origin", "*")
+		c.Header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+		c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+
+		if c.Request.Method == http.MethodOptions {
+			c.AbortWithStatus(http.StatusNoContent)
 			return
 		}
-		next.ServeHTTP(w, r)
-	})
+
+		c.Next()
+	}
 }
