@@ -11,17 +11,17 @@ import (
 // フロントの見本の星（mobile/src/config.mjs の demoChallenge）。
 func starPins() []Pin {
 	return []Pin{
-		{"star-1", geo.Point{Lat: 35.68404, Lng: 139.7671}},
-		{"star-2", geo.Point{Lat: 35.6789, Lng: 139.76916}},
-		{"star-3", geo.Point{Lat: 35.68208, Lng: 139.76376}},
-		{"star-4", geo.Point{Lat: 35.68208, Lng: 139.77044}},
-		{"star-5", geo.Point{Lat: 35.6789, Lng: 139.76504}},
+		{"star-1", 35.68404, 139.7671},
+		{"star-2", 35.6789, 139.76916},
+		{"star-3", 35.68208, 139.76376},
+		{"star-4", 35.68208, 139.77044},
+		{"star-5", 35.6789, 139.76504},
 	}
 }
 
-// 基準のピンから北へ dy m 進んだ地点。
-func north(p geo.Point, dy float64) geo.Point {
-	return geo.Point{Lat: p.Lat + dy/geo.EarthRadiusM*180/math.Pi, Lng: p.Lng}
+// ピン p から北へ dy m 進んだ地点に、id のピンを置く。
+func north(id string, p Pin, dy float64) Pin {
+	return Pin{ID: id, Latitude: p.Latitude + dy/geo.EarthRadiusMeters*180/math.Pi, Longitude: p.Longitude}
 }
 
 func TestValidateOK(t *testing.T) {
@@ -38,13 +38,13 @@ func TestValidateErrors(t *testing.T) {
 		message string
 	}{
 		{"too few pins", func(p []Pin) []Pin { return p[:4] }, ReasonPinCount, "5個のピンを配置してください。"},
-		{"too many pins", func(p []Pin) []Pin { return append(p, Pin{"star-6", north(p[0].Point, 300)}) }, ReasonPinCount, "5個のピンを配置してください。"},
-		{"latitude out of range", func(p []Pin) []Pin { p[2].Point.Lat = 91; return p }, ReasonInvalidCoordinate, "ピンの位置を確認してください。"},
-		{"NaN longitude", func(p []Pin) []Pin { p[2].Point.Lng = math.NaN(); return p }, ReasonInvalidCoordinate, "ピンの位置を確認してください。"},
+		{"too many pins", func(p []Pin) []Pin { return append(p, north("star-6", p[0], 300)) }, ReasonPinCount, "5個のピンを配置してください。"},
+		{"latitude out of range", func(p []Pin) []Pin { p[2].Latitude = 91; return p }, ReasonInvalidCoordinate, "ピンの位置を確認してください。"},
+		{"NaN longitude", func(p []Pin) []Pin { p[2].Longitude = math.NaN(); return p }, ReasonInvalidCoordinate, "ピンの位置を確認してください。"},
 		{"empty id", func(p []Pin) []Pin { p[1].ID = ""; return p }, ReasonMissingID, "ピンの識別子を確認してください。"},
 		{"duplicate id", func(p []Pin) []Pin { p[4].ID = "star-1"; return p }, ReasonDuplicateID, "ピンの識別子が重複しています。"},
-		{"same place", func(p []Pin) []Pin { p[3].Point = p[0].Point; return p }, ReasonTooClose, "ピンはそれぞれ異なる場所に配置してください。"},
-		{"0.5m apart (not neighbors)", func(p []Pin) []Pin { p[2].Point = north(p[0].Point, 0.5); return p }, ReasonTooClose, "ピンはそれぞれ異なる場所に配置してください。"},
+		{"same place", func(p []Pin) []Pin { p[3].Latitude, p[3].Longitude = p[0].Latitude, p[0].Longitude; return p }, ReasonTooClose, "ピンはそれぞれ異なる場所に配置してください。"},
+		{"0.5m apart (not neighbors)", func(p []Pin) []Pin { p[2] = north("star-3", p[0], 0.5); return p }, ReasonTooClose, "ピンはそれぞれ異なる場所に配置してください。"},
 		{"count is checked first", func(p []Pin) []Pin { p[0].ID = ""; return p[:3] }, ReasonPinCount, "5個のピンを配置してください。"},
 	}
 	for _, tt := range tests {
@@ -63,7 +63,7 @@ func TestValidateErrors(t *testing.T) {
 
 func TestValidate2mApartIsOK(t *testing.T) {
 	pins := starPins()
-	pins[2].Point = north(pins[0].Point, 2)
+	pins[2] = north("star-3", pins[0], 2)
 	if err := Validate(pins, 5, DefaultConfig()); err != nil {
 		t.Fatalf("err = %v, want nil", err)
 	}
@@ -71,7 +71,7 @@ func TestValidate2mApartIsOK(t *testing.T) {
 
 func TestValidateUsesConfig(t *testing.T) {
 	cfg := DefaultConfig()
-	cfg.MinPinSpacingM = 1000 // 見本の星の辺は約 600m
+	cfg.MinPinSpacingMeters = 1000 // 見本の星の辺は約 600m
 	var pe *Error
 	if err := Validate(starPins(), 5, cfg); !errors.As(err, &pe) || pe.Reason != ReasonTooClose {
 		t.Fatalf("err = %v, want too_close", err)

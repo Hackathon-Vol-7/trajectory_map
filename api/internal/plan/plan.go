@@ -1,4 +1,5 @@
 // Package plan は、リーダーが確定しようとしている計画（ピンの並び）が正しいかを確かめる。
+// 名前はアプリ側の planError（mobile/src/domain.mjs）にそろえる。
 // 仕様: docs/spec/services/plan.md
 package plan
 
@@ -31,20 +32,26 @@ type Error struct {
 
 func (e *Error) Error() string { return "plan: " + string(e.Reason) }
 
-// Pin は計画のピン。
+// Pin は計画のピン。アプリの Pin モデル（id, latitude, longitude）と同じ項目。
 type Pin struct {
-	ID    string
-	Point geo.Point
+	ID        string
+	Latitude  float64
+	Longitude float64
+}
+
+// Point は Pin の緯度・経度を返す。
+func (p Pin) Point() geo.Point {
+	return geo.Point{Latitude: p.Latitude, Longitude: p.Longitude}
 }
 
 // Config はチェックのしきい値。
 type Config struct {
-	MinPinSpacingM float64 // ピン同士はこの距離以上離す
+	MinPinSpacingMeters float64 // ピン同士はこの距離以上離す
 }
 
 // DefaultConfig は仕様書 3 章の初期値を返す。
 func DefaultConfig() Config {
-	return Config{MinPinSpacingM: 1}
+	return Config{MinPinSpacingMeters: 1}
 }
 
 // Validate は仕様書 3 章の順番でピンを調べる。問題がなければ nil を返す。
@@ -56,7 +63,7 @@ func Validate(pins []Pin, pinCount int, cfg Config) error {
 		return &Error{ReasonPinCount, fmt.Sprintf("%d個のピンを配置してください。", pinCount)}
 	}
 	for _, p := range pins {
-		if !p.Point.Valid() {
+		if !geo.IsCoordinate(p.Point()) {
 			return &Error{ReasonInvalidCoordinate, "ピンの位置を確認してください。"}
 		}
 	}
@@ -74,7 +81,7 @@ func Validate(pins []Pin, pinCount int, cfg Config) error {
 	}
 	for i := range pins {
 		for j := i + 1; j < len(pins); j++ {
-			if geo.DistanceM(pins[i].Point, pins[j].Point) < cfg.MinPinSpacingM {
+			if geo.DistanceMeters(pins[i].Point(), pins[j].Point()) < cfg.MinPinSpacingMeters {
 				return &Error{ReasonTooClose, "ピンはそれぞれ異なる場所に配置してください。"}
 			}
 		}
