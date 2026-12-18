@@ -7,13 +7,18 @@ import { createMockRepository } from './src/repositories/mockRepository.mjs';
 import { demoChallenge, demoUser } from './src/config.mjs';
 import { locationService } from './src/services/location';
 import { colors } from './src/theme';
+import LaunchSplash from './src/components/LaunchSplash';
 
 // Preview composition. The host supplies authentication, API and navigation.
 export default function App() {
   const [repository] = useState(() => createMockRepository());
   const [completed, setCompleted] = useState(false);
+  const [showSplash, setShowSplash] = useState(true);
   const chooseChallenge = useCallback(async () => demoChallenge, []);
   const onComplete = useCallback(async () => { setCompleted(true); }, []);
+  if (showSplash) {
+    return <LaunchSplash onFinish={() => setShowSplash(false)} />;
+  }
   return <SafeAreaProvider>
     <View style={styles.viewport}>
       <SafeAreaView edges={['top']} style={styles.app}>
