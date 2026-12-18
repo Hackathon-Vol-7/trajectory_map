@@ -59,11 +59,11 @@ track_mapping/
 │   ├── 地図アート対戦アプリ_要件定義書.docx
 │   └── spec/
 │       ├── components/                 # game-map / location-permission-sheet / plan-confirmation-sheet / shared-ui
-│       ├── models/                     # team-game
+│       ├── models/                     # auth / team-game
 │       ├── providers/                  # team-map-flow
-│       ├── repositories/               # team-game
+│       ├── repositories/               # auth / team-game
 │       ├── screens/                    # team-entry / team-create / team-join / team-room / planning-map / checkin-map
-│       ├── services/                   # location
+│       ├── services/                   # auth-api / location
 │       └── themes/                     # mobile
 ├── output/
 │   └── pdf/
