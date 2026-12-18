@@ -80,11 +80,13 @@ func Judge(in Input, cfg Config) (Result, error) {
 		return Result{Eligible: false, Reason: r, Distance: round1(distance)}, nil
 	}
 
-	age := in.Now.Sub(in.Position.Timestamp)
-	if age > cfg.MaxPositionAge {
+	// 「どれだけ古いか」と「どれだけ未来か」は、それぞれ引き算の向きを変えて求める。
+	// time.Duration は約 292 年までしか表せず、超えると最大値・最小値に張り付く。
+	// 片方を求めて符号を反転すると、最小値の反転があふれて負のままになり、チェックをすり抜ける。
+	if age := in.Now.Sub(in.Position.Timestamp); age > cfg.MaxPositionAge {
 		return fail(ReasonStalePosition)
 	}
-	if -age > cfg.AllowedClockSkew {
+	if ahead := in.Position.Timestamp.Sub(in.Now); ahead > cfg.AllowedClockSkew {
 		return fail(ReasonFuturePosition)
 	}
 
