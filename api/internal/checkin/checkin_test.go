@@ -51,6 +51,13 @@ func TestJudge(t *testing.T) {
 		{"measured 31s ago", func(in *Input) { in.Position.MeasuredAt = now.Add(-31 * time.Second) }, false, ReasonStalePosition},
 		{"device clock 5s ahead is ok", func(in *Input) { in.Position.MeasuredAt = now.Add(5 * time.Second) }, true, ReasonOK},
 		{"device clock 6s ahead", func(in *Input) { in.Position.MeasuredAt = now.Add(6 * time.Second) }, false, ReasonFuturePosition},
+		// Go の time.Duration は約 292 年までしか表せない。それを超える異常な時刻でも正しく拒否する。
+		{"device clock in year 3000", func(in *Input) {
+			in.Position.MeasuredAt = time.Date(3000, 1, 1, 0, 0, 0, 0, time.UTC)
+		}, false, ReasonFuturePosition},
+		{"device clock in year 1", func(in *Input) {
+			in.Position.MeasuredAt = time.Date(1, 1, 1, 0, 0, 0, 0, time.UTC)
+		}, false, ReasonStalePosition},
 		{"stale is checked before accuracy and range", func(in *Input) {
 			in.Position.MeasuredAt = now.Add(-time.Minute)
 			in.Position.AccuracyM = 100
