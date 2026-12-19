@@ -38,13 +38,13 @@ export function createMockLocationService({ now = Date.now, schedule = setInterv
   let coordinate = { ...meetingPoint };
   let timer = null, previous = now(), speed = simulationConfig.initialSpeed;
   let path = [], trail = [], cursor = 0, destination = null;
-  let walking = false, loading = false, error = '', notice = '', onRoad = false, controller = null, generation = 0;
+  let walking = false, loading = false, error = '', onRoad = false, controller = null, generation = 0;
   const watchers = new Set(), listeners = new Set();
   const sample = () => ({ ...coordinate, accuracy: simulationConfig.accuracy, timestamp: now() });
   let team = null;
   const teammates = () => team ? team.walkers.map(walker => ({ id: walker.id, name: walker.name, color: walker.color, status: walker.status,
     targetPinId: walker.status === 'done' ? null : walker.targets[0]?.id ?? null, position: { ...walker.position }, trail: walker.trail, error: walker.error })) : [];
-  const snapshot = () => ({ walking, loading, error, notice, speed, path, trail, teammates: teammates() });
+  const snapshot = () => ({ walking, loading, error, speed, path, trail, teammates: teammates() });
   const notify = () => { for (const listener of listeners) listener(snapshot()); };
   const publish = () => { for (const watcher of watchers) watcher(sample()); };
   function stop() { generation++; controller?.abort(); controller = null; walking = false; loading = false; notify(); }
@@ -157,7 +157,7 @@ export function createMockLocationService({ now = Date.now, schedule = setInterv
         const start = legStart(result, coordinate, next, onRoad);
         // Start on the returned road; never draw a connector through a building.
         coordinate = start;
-        if (!onRoad) { trail = [{ ...start }]; notice = '開始位置を近くの道路上へ補正しました。'; }
+        if (!onRoad) trail = [{ ...start }];
         onRoad = true; path = result.path; cursor = 1; destination = { ...next };
         walking = true; loading = false; previous = now(); controller = null; publish(); notify();
       } catch (failure) {

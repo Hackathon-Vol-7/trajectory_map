@@ -10,7 +10,6 @@ export default function SimulationControls({ simulation, state, pin, number, dis
       <Button label={`速度 ${state.speed}倍`} variant="ghost" onPress={simulation.cycleSpeed} style={styles.small} />
     </View>
     <Text style={styles.hint}>紫破線: お手本 ／ 青: 徒歩経路 ／ 緑: 歩行済み</Text>
-    {Boolean(state.notice) && <Text style={styles.hint}>{state.notice}</Text>}
     {state.loading && <Text style={styles.hint}>経路を取得中…</Text>}
     <Message>{state.error}</Message>
     <Button label={state.loading ? '経路取得をキャンセル' : state.walking ? '一時停止' : `ピン${number}へ歩く`} variant="secondary"

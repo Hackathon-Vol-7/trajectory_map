@@ -139,7 +139,7 @@ export default function CheckInMap({ initialGame, team, user, repository, locati
       {simulation && walk && !completed && <SimulationControls simulation={simulation} state={walk} pin={pin} number={pinIndex + 1} disabled={checked || location.busy || action.busy} />}
       <Message>{action.error || polling.error}</Message>
       {Boolean(polling.error) && <Button label="進行状況を再取得" variant="ghost" onPress={polling.refresh} />}
-      {!completed && <Text style={styles.notice}>{simulation ? (walk?.walking ? '移動中です。停止してからチェックインできます。' : '青丸が現在地です。地図はドラッグで移動できます。') : '安全な場所で立ち止まって操作してください'}</Text>}
+      {!completed && (!simulation || walk?.walking) && <Text style={styles.notice}>{simulation ? '移動中です。停止してからチェックインできます。' : '安全な場所で立ち止まって操作してください'}</Text>}
       {completed ? <Button label="結果を見る →" onPress={showResult} busy={action.busy} />
         : !permitted ? <Button label="位置情報を設定する" onPress={() => setSheet('location')} />
           : <>

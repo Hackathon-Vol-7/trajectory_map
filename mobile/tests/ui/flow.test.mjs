@@ -134,9 +134,9 @@ test('create, edit, confirm, simulate walking, check in all pins and resume', as
   await eventually(() => app.text().includes('参加メンバー 1人'));
   await app.click('コピー');
   assert.match(app.clipboard(), /^[A-Z0-9]{6}$/);
-  await app.click('サンプルメンバーを追加（プレビュー）');
+  await app.click('サンプルメンバーを追加');
   await eventually(() => app.text().includes('参加メンバー 2人') && app.text().includes('ユイ'));
-  await app.click('サンプルメンバーを追加（プレビュー）');
+  await app.click('サンプルメンバーを追加');
   await eventually(() => app.text().includes('参加メンバー 3人') && app.text().includes('リク'));
   // Draw the star deterministically: the mock picks index floor(random() * count).
   const star = challengeCatalog.findIndex(entry => entry.shape === 'star');
@@ -238,7 +238,7 @@ test('create, edit, confirm, simulate walking, check in all pins and resume', as
   await app.click('結果を見る →');
   await eventually(() => app.text().includes(`${demoChallenge.symbol} ${demoChallenge.name} 完成！`), 'Result screen must open');
   await eventually(() => app.text().includes('/ 100 点'), 'Score must load');
-  for (const label of ['チーム テスト散歩部', '合計', '角度の正確さ', '辺の正確さ', '到達地点の周長', '目標距離', '歩いた距離', '5 / 5', 'プレビューの採点は端末内で計算しています']) {
+  for (const label of ['チーム テスト散歩部', '合計', '角度の正確さ', '辺の正確さ', '到達地点の周長', '目標距離', '歩いた距離', '5 / 5']) {
     assert.ok(app.text().includes(label), `Result must show: ${label}`);
   }
   assert.ok(app.text().includes('チェックインした人'));
@@ -248,6 +248,7 @@ test('create, edit, confirm, simulate walking, check in all pins and resume', as
   assert.match(app.text(), new RegExp(`形\\d+(\\.\\d)? / ${scoringConfig.shapeMaxPoints} 点`));
   assert.match(app.text(), new RegExp(`距離\\d+(\\.\\d)? / ${scoringConfig.distanceMaxPoints} 点`));
   assert.ok(!app.text().includes('採点しています…'));
+  assert.ok(!app.text().includes('端末内で計算'), 'No technical preview notes');
   assert.equal(app.button('現在地を表示'), undefined, 'Result screen has no locate button');
   assert.deepEqual(app.screenTimers(), [], 'Result screen must not poll');
   await app.click('チームルームに戻る');

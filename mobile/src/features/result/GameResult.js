@@ -84,7 +84,6 @@ export default function GameResult({ game, team, user, repository, walkedPath, t
       })}
     </View>
     {walked && <Row label="歩いた距離" value={formatKm(pathMeters(walked))} />}
-    <Text style={styles.notice}>プレビューの採点は端末内で計算しています</Text>
     <Button label="チームルームに戻る" onPress={onBack} />
   </MapLayout>;
 }
@@ -98,5 +97,4 @@ const styles = StyleSheet.create({
   totalRow: { alignItems: 'flex-end', marginBottom: 4 },
   totalValue: { flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
   total: { color: colors.primary, fontSize: 40, fontWeight: '800', lineHeight: 46 },
-  notice: { color: colors.muted, fontSize: 12, lineHeight: 20, textAlign: 'center' },
 });

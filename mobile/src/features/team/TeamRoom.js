@@ -56,7 +56,7 @@ export default function TeamRoom({ initialTeam, user, repository, onBack, onDraw
         <Avatar color={member.color} size={40} /><Text style={styles.memberName}>{member.name}</Text>
         {member.role === 'leader' ? <View style={styles.badge}><Text style={styles.badgeText}>リーダー</Text></View> : <Text style={styles.present}>● 参加中</Text>}
       </View>)}</Card>
-      {canAddDemoMember && <Button variant="ghost" label="サンプルメンバーを追加（プレビュー）" onPress={addDemoMember} busy={action.busy} style={styles.refresh} />}
+      {canAddDemoMember && <Button variant="ghost" label="サンプルメンバーを追加" onPress={addDemoMember} busy={action.busy} style={styles.refresh} />}
     </View>
   </Screen>;
 }
