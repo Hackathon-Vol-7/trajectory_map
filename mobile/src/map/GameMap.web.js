@@ -1,103 +1,96 @@
 import { useEffect, useRef, useState } from 'react';
-import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Defs, G, Path, Pattern, Polyline, Rect, Text as SvgText } from 'react-native-svg';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import * as L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import { mapConfig } from '../config.mjs';
 import { colors } from '../theme';
 
-function initialCamera(pins, region) {
-  if (pins.length < 2) return region;
-  const lats = pins.map(pin => pin.latitude), lngs = pins.map(pin => pin.longitude);
-  return { latitude: (Math.max(...lats) + Math.min(...lats)) / 2, longitude: (Math.max(...lngs) + Math.min(...lngs)) / 2,
-    latitudeDelta: Math.max(0.001, Math.max(...lats) - Math.min(...lats)) * 1.4,
-    longitudeDelta: Math.max(0.001, Math.max(...lngs) - Math.min(...lngs)) * 1.35 };
-}
+const latLng = point => [point.latitude, point.longitude];
+const attributionStyle = { color: '#31566A', fontSize: 10 };
 
-export default function GameMap({ pins, checkedPinIds = [], selectedPinId, onSelectPin, onMapPress, region, position, centerRequest = 0, editable, bottomPadding = 280 }) {
-  const [size, setSize] = useState({ width: 360, height: 760 });
-  const [camera, setCamera] = useState(() => initialCamera(pins, region));
-  const cameraRef = useRef(camera); cameraRef.current = camera;
-  const layoutRef = useRef(null);
-  const dragStart = useRef(null);
-  const dragged = useRef(false);
-  const pan = useRef(PanResponder.create({
-    onMoveShouldSetPanResponderCapture: (_, gesture) => Math.abs(gesture.dx) + Math.abs(gesture.dy) > 5,
-    onPanResponderGrant: () => { dragStart.current = cameraRef.current; dragged.current = true; },
-    onPanResponderMove: (_, gesture) => {
-      const start = dragStart.current, layout = layoutRef.current;
-      setCamera({ ...start, latitude: Math.max(-85, Math.min(85, start.latitude + gesture.dy / layout.height * start.latitudeDelta)),
-        longitude: Math.max(-180, Math.min(180, start.longitude - gesture.dx / layout.width * start.longitudeDelta)) });
-    },
-    onPanResponderRelease: () => {},
-    onPanResponderTerminationRequest: () => true,
-  })).current;
-  const positionRef = useRef(position); positionRef.current = position;
-  useEffect(() => {
-    if (centerRequest && positionRef.current) setCamera(value => ({ ...value, latitude: positionRef.current.latitude, longitude: positionRef.current.longitude }));
-  }, [centerRequest]);
-  const top = 100, visibleHeight = Math.max(120, size.height - bottomPadding - top - 25);
-  layoutRef.current = { width: size.width, height: visibleHeight };
-  const base = useRef(initialCamera(pins, region)).current;
-  const scaleX = base.longitudeDelta / camera.longitudeDelta, scaleY = base.latitudeDelta / camera.latitudeDelta;
-  const offsetX = size.width * (0.5 + (base.longitude - camera.longitude) / camera.longitudeDelta) - size.width / 2 * scaleX;
-  const offsetY = top + visibleHeight * (0.5 - (base.latitude - camera.latitude) / camera.latitudeDelta) - (top + visibleHeight / 2) * scaleY;
-  const project = pin => ({ x: (0.5 + (pin.longitude - camera.longitude) / camera.longitudeDelta) * size.width,
-    y: top + (0.5 - (pin.latitude - camera.latitude) / camera.latitudeDelta) * visibleHeight });
-  const coordinates = pins.length > 2 ? [...pins, pins[0]] : pins;
-  const points = coordinates.map(pin => { const p = project(pin); return `${p.x},${p.y}`; }).join(' ');
-  const current = position ? project(position) : null;
-  function tap(event) {
-    if (dragged.current) { dragged.current = false; return; }
-    if (!editable) return;
-    const { locationX: x, locationY: y } = event.nativeEvent;
-    onMapPress?.({ latitude: camera.latitude + (0.5 - (y - top) / visibleHeight) * camera.latitudeDelta,
-      longitude: camera.longitude + (x / size.width - 0.5) * camera.longitudeDelta });
+export default function GameMap({ pins, checkedPinIds = [], selectedPinId, onSelectPin, onMapPress, onMovePin,
+  region, position, walkingPath = [], walkedPath = [], centerRequest = 0, editable, bottomPadding = 280 }) {
+  const container = useRef(null), map = useRef(null), tiles = useRef(null), layers = useRef(null);
+  const latest = useRef(null);
+  latest.current = { pins, region, position, editable, onMapPress, onSelectPin, onMovePin };
+  const [tileError, setTileError] = useState(false);
+  function fit() {
+    const current = latest.current;
+    if (!map.current) return;
+    if (current.pins.length) map.current.fitBounds(L.latLngBounds(current.pins.map(latLng)), { paddingTopLeft: [40, 90], paddingBottomRight: [40, 30], maxZoom: mapConfig.initialZoom, animate: false });
+    else map.current.setView(latLng(current.region), mapConfig.initialZoom);
   }
-  return <View style={StyleSheet.absoluteFill} onLayout={event => setSize(event.nativeEvent.layout)}>
-    <View {...pan.panHandlers} style={[StyleSheet.absoluteFill, { touchAction: 'none' }]}>
-    <Pressable style={StyleSheet.absoluteFill} onPressIn={() => { dragged.current = false; }} onPress={tap} accessibilityLabel="地図プレビュー。地点一覧からピンを選択できます。">
-      <Svg width={size.width} height={size.height} pointerEvents="none">
-        <Defs><Pattern id="blocks" width="58" height="66" patternUnits="userSpaceOnUse" patternTransform="rotate(-14)">
-          <Rect width="58" height="66" fill="#F7F6F0" /><Rect x="3" y="3" width="22" height="26" rx="3" fill="#E4E2DB" /><Rect x="30" y="3" width="23" height="26" rx="3" fill="#E7E5DF" /><Rect x="3" y="34" width="22" height="27" rx="3" fill="#E7E5DF" /><Rect x="30" y="34" width="23" height="27" rx="3" fill="#E4E2DB" />
-        </Pattern></Defs>
-        <G transform={`translate(${offsetX} ${offsetY}) scale(${scaleX} ${scaleY})`}>
-        <Rect x={-size.width * 20} y={-size.height * 20} width={size.width * 40} height={size.height * 40} fill="url(#blocks)" />
-        <Path d={`M${size.width * 0.96} -20 C${size.width * 0.84} 230, ${size.width * 1.3} 330, ${size.width * 0.65} ${size.height}`} stroke="#A2DBF1" strokeWidth="42" fill="none" />
-        <Rect x="38" y="140" width="100" height="100" rx="8" fill="#C3E4C7" transform="rotate(-14 80 190)" />
-        <Rect x={size.width - 130} y={size.height * 0.54} width="100" height="120" rx="10" fill="#C3E4C7" transform={`rotate(-14 ${size.width - 80} ${size.height * 0.6})`} />
-        <Path d={`M-20 280L${size.width + 20} 185M70 -20L${size.width * 0.7} ${size.height}M-20 470L${size.width + 20} 360`} stroke="white" strokeWidth="15" fill="none" />
-        <SvgText x="60" y="195" fontSize="12" fill="#64806D" fontWeight="600">みどり公園</SvgText>
-        <SvgText x={size.width * 0.56} y="290" fontSize="12" fill="#6A8078">潮見町</SvgText>
-        <SvgText x="60" y="405" fontSize="12" fill="#6A8078">中央通り</SvgText>
-        </G>
-        {points && <><Polyline points={points} stroke="white" strokeWidth="8" fill="none" strokeLinejoin="round" /><Polyline points={points} stroke={colors.primary} strokeWidth="4" fill="none" strokeLinejoin="round" /></>}
-        {pins.length > 2 && pins.map((pin, index) => {
-          const next = pins[(index + 1) % pins.length];
-          if (!checkedPinIds.includes(pin.id) || !checkedPinIds.includes(next.id)) return null;
-          const a = project(pin), b = project(next);
-          return <Polyline key={pin.id} points={`${a.x},${a.y} ${b.x},${b.y}`} stroke={colors.success} strokeWidth="4" fill="none" />;
-        })}
-        {current && <><Circle cx={current.x} cy={current.y} r="18" fill="#2176ED33" /><Circle cx={current.x} cy={current.y} r="9" fill={colors.blue} stroke="white" strokeWidth="3" /></>}
-      </Svg>
-    </Pressable>
+  useEffect(() => {
+    const instance = L.map(container.current, { zoomControl: false, attributionControl: false,
+      minZoom: mapConfig.minZoom, maxZoom: mapConfig.maxZoom, zoomAnimation: false, fadeAnimation: false });
+    map.current = instance;
+    tiles.current = L.tileLayer(mapConfig.tileUrl, { maxZoom: mapConfig.maxZoom, keepBuffer: 0, updateWhenIdle: true }).addTo(instance);
+    tiles.current.on('tileerror', () => setTileError(true));
+    layers.current = { pins: L.layerGroup().addTo(instance), current: L.layerGroup().addTo(instance), paths: L.layerGroup().addTo(instance) };
+    instance.on('click', event => {
+      if (latest.current.editable) latest.current.onMapPress?.({ latitude: event.latlng.lat, longitude: event.latlng.lng });
+    });
+    fit();
+    const observer = new ResizeObserver(() => instance.invalidateSize({ pan: false }));
+    observer.observe(container.current);
+    return () => { observer.disconnect(); instance.remove(); map.current = null; layers.current = null; };
+  }, []);
+  useEffect(() => { map.current?.invalidateSize({ pan: false }); }, [bottomPadding]);
+  useEffect(() => {
+    if (centerRequest && latest.current.position) map.current?.panTo(latLng(latest.current.position), { animate: false });
+  }, [centerRequest]);
+  useEffect(() => {
+    const group = layers.current?.pins;
+    if (!group) return;
+    group.clearLayers();
+    pins.forEach((pin, index) => {
+      const checked = checkedPinIds.includes(pin.id), selected = selectedPinId === pin.id;
+      const element = document.createElement('div');
+      element.textContent = checked ? '✓' : String(index + 1);
+      Object.assign(element.style, { width: '34px', height: '34px', borderRadius: '50%', border: '3px solid white', boxSizing: 'border-box',
+        display: 'flex', alignItems: 'center', justifyContent: 'center', background: checked ? colors.success : colors.primary,
+        color: 'white', fontWeight: '800', fontSize: '15px', boxShadow: selected ? `0 0 0 5px ${colors.yellow}` : '0 1px 4px #0005' });
+      const marker = L.marker(latLng(pin), { icon: L.divIcon({ html: element, className: '', iconSize: [34, 34], iconAnchor: [17, 17] }),
+        draggable: Boolean(editable), keyboard: true, title: `ピン${index + 1}${checked ? ' 到達済み' : ''}` }).addTo(group);
+      marker.getElement()?.setAttribute('aria-label', `ピン${index + 1}${checked ? ' 到達済み' : ''}`);
+      marker.on('click', () => latest.current.onSelectPin?.(pin.id));
+      marker.on('dragend', () => { const point = marker.getLatLng(); latest.current.onMovePin?.(pin.id, { latitude: point.lat, longitude: point.lng }); });
+    });
+  }, [pins, checkedPinIds, selectedPinId, editable]);
+  useEffect(() => {
+    const group = layers.current?.paths;
+    if (!group) return;
+    group.clearLayers();
+    if (pins.length > 1) L.polyline((pins.length > 2 ? [...pins, pins[0]] : pins).map(latLng), { color: colors.primary, weight: 3, dashArray: '7 7', interactive: false }).addTo(group);
+    if (walkingPath.length > 1) L.polyline(walkingPath.map(latLng), { color: colors.blue, weight: 5, interactive: false }).addTo(group);
+    if (walkedPath.length > 1) L.polyline(walkedPath.map(latLng), { color: colors.success, weight: 5, interactive: false }).addTo(group);
+  }, [pins, walkingPath, walkedPath]);
+  useEffect(() => {
+    const group = layers.current?.current;
+    if (!group) return;
+    group.clearLayers();
+    if (!position) return;
+    if (Number.isFinite(position.accuracy) && position.accuracy >= 0) L.circle(latLng(position), { radius: position.accuracy, color: colors.blue, weight: 0, fillOpacity: 0.15, interactive: false }).addTo(group);
+    L.circleMarker(latLng(position), { radius: 8, color: 'white', weight: 3, fillColor: colors.blue, fillOpacity: 1, interactive: false }).addTo(group);
+  }, [position]);
+  return <View style={[StyleSheet.absoluteFill, { zIndex: 0, overflow: 'hidden' }]}>
+    <div ref={container} aria-label="実地図。ドラッグで移動できます。" style={{ position: 'absolute', inset: `0 0 ${bottomPadding + 38}px 0`, zIndex: 0, background: '#E8EDF4' }} />
+    <View style={[styles.camera, { bottom: bottomPadding + 85 }]}>
+      {[['＋', '拡大', () => map.current?.zoomIn()], ['−', '縮小', () => map.current?.zoomOut()], ['全体', '地図全体を表示', fit]].map(([label, name, action]) =>
+        <Pressable key={name} accessibilityRole="button" accessibilityLabel={name} onPress={action} style={styles.zoom}><Text style={styles.zoomText}>{label}</Text></Pressable>)}
     </View>
-    {pins.map((pin, index) => {
-      const p = project(pin), checked = checkedPinIds.includes(pin.id), selected = selectedPinId === pin.id;
-      return <Pressable key={pin.id} onPress={() => onSelectPin?.(pin.id)} accessibilityRole="button"
-        accessibilityLabel={`ピン${index + 1}${checked ? ' 到達済み' : ''}`} accessibilityState={{ selected }}
-        style={[styles.pin, { left: p.x - 22, top: p.y - 22, backgroundColor: selected ? colors.yellow : 'transparent' }]}>
-        <View style={[styles.pinInner, { backgroundColor: checked ? colors.success : colors.primary }]}><Text style={styles.pinText}>{checked ? '✓' : index + 1}</Text></View>
-      </Pressable>;
-    })}
-    <View style={[styles.camera, { bottom: bottomPadding + 70 }]}>
-      {[['＋', 0.75, '拡大'], ['−', 1.3, '縮小']].map(([label, scale, name]) => <Pressable key={name} accessibilityRole="button" accessibilityLabel={name}
-        style={styles.zoom} onPress={() => setCamera(value => ({ ...value, latitudeDelta: Math.max(0.0001, Math.min(1, value.latitudeDelta * scale)), longitudeDelta: Math.max(0.0001, Math.min(1, value.longitudeDelta * scale)) }))}><Text style={styles.zoomText}>{label}</Text></Pressable>)}
-      <Pressable accessibilityRole="button" accessibilityLabel="地図全体を表示" style={styles.zoom} onPress={() => setCamera(initialCamera(pins, region))}><Text>全体</Text></Pressable>
+    {tileError && <View style={[styles.error, { bottom: bottomPadding + 42 }]}><Text style={styles.errorText}>地図を読み込めません。通信を確認してください。</Text><Pressable accessibilityRole="button" accessibilityLabel="地図を再読み込み" onPress={() => { setTileError(false); tiles.current?.redraw(); }}><Text>再読み込み</Text></Pressable></View>}
+    <View style={[styles.attribution, { bottom: bottomPadding }]}>
+      <a style={attributionStyle} href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
+      <a style={attributionStyle} href="https://routing.openstreetmap.de/about.html" target="_blank" rel="noreferrer">経路: FOSSGIS / OSRM</a>
+      <a style={attributionStyle} href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noreferrer">地図を修正</a>
     </View>
-    <Text style={[styles.caption, { bottom: bottomPadding + 6 }]}>地図プレビュー・道路は模式図です</Text>
   </View>;
 }
 const styles = StyleSheet.create({
-  pin: { position: 'absolute', width: 44, height: 44, borderRadius: 24, justifyContent: 'center', alignItems: 'center' },
-  pinInner: { width: 32, height: 32, borderRadius: 18, borderWidth: 3, borderColor: 'white', alignItems: 'center', justifyContent: 'center' }, pinText: { color: 'white', fontSize: 15, fontWeight: '800' },
-  caption: { position: 'absolute', left: 10, color: colors.muted, backgroundColor: '#FFFFFFDD', fontSize: 10, padding: 3, borderRadius: 4 },
-  camera: { position: 'absolute', right: 18, gap: 4 }, zoom: { backgroundColor: 'white', width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' }, zoomText: { color: colors.ink, fontSize: 22 },
+  camera: { position: 'absolute', right: 18, gap: 4 },
+  zoom: { width: 44, height: 44, backgroundColor: 'white', borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  zoomText: { fontSize: 18, color: colors.ink },
+  attribution: { position: 'absolute', left: 0, right: 0, minHeight: 38, padding: 4, backgroundColor: '#FFFFFFEE', flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center', justifyContent: 'center' },
+  error: { position: 'absolute', left: 8, right: 8, backgroundColor: 'white', padding: 8, borderRadius: 8, gap: 4 }, errorText: { fontSize: 12, color: colors.ink },
 });

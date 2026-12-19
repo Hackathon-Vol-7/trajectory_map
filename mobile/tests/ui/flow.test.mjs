@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { JSDOM, VirtualConsole } from 'jsdom';
-import { demoChallenge, rules, simulationConfig } from '../../src/config.mjs';
+import { demoChallenge, rules, scoringConfig, simulationConfig } from '../../src/config.mjs';
 
 // react-native-web Pressable applies new `disabled`/`onPress` in a passive effect, so a click
 // sent right after the DOM changes can hit the previous configuration. Let effects flush first.
@@ -35,6 +35,17 @@ async function launch(t) {
   const dom = new JSDOM(html, {
     url: 'http://localhost/', runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: console,
     beforeParse(window) {
+      window.scrollTo = () => {};
+      window.SVGSVGElement.prototype.createSVGRect = () => ({});
+      Object.defineProperty(window.HTMLElement.prototype, 'clientWidth', { get() { return this.classList?.contains('leaflet-container') ? 360 : 0; } });
+      Object.defineProperty(window.HTMLElement.prototype, 'clientHeight', { get() { return this.classList?.contains('leaflet-container') ? 420 : 0; } });
+      window.fetch = async url => {
+        assert.ok(url.startsWith('https://routing.openstreetmap.de/routed-foot/route/v1/foot/'));
+        const points = url.split('/foot/')[1].split('?')[0].split(';').map(pair => pair.split(',').map(Number));
+        const coordinates = [points[0]];
+        for (let index = 1; index < points.length; index++) coordinates.push([points[index][0], points[index - 1][1]], points[index]);
+        return { ok: true, json: async () => ({ code: 'Ok', routes: [{ geometry: { type: 'LineString', coordinates } }], waypoints: points.map(location => ({ location })) }) };
+      };
       const setInterval = window.setInterval.bind(window);
       const clearInterval = window.clearInterval.bind(window);
       window.setInterval = (handler, delay, ...args) => { const id = setInterval(handler, delay, ...args); intervals.set(id, delay); return id; };
@@ -57,7 +68,7 @@ async function launch(t) {
   const button = label => [...document.querySelectorAll('[role="button"],button')].find(element => visible(element) && element.getAttribute('aria-label') === label);
   const text = () => document.body.textContent;
   const click = async label => {
-    await eventually(() => button(label), `Button not found: ${label}`);
+    await eventually(() => button(label), `Button not found: ${label}; ${errors.join("; ")}; ${text().slice(-1200)}`);
     await new Promise(resolve => setTimeout(resolve, effectSettleMs));
     assert.ok(button(label), `Button disappeared: ${label}`);
     assert.notEqual(button(label).getAttribute('aria-disabled'), 'true', `Disabled button: ${label}`);
@@ -74,14 +85,16 @@ async function launch(t) {
   await eventually(() => text().includes('誰と描く？'), errors.join('\n'));
   return { click, fill, button, text, errors, watchers,
     async pan() {
-      const map = document.querySelector('[aria-label="地図プレビュー。地点一覧からピンを選択できます。"]');
-      const pin = button('ピン1');
-      const before = pin.style.left;
+      const map = document.querySelector('[aria-label="実地図。ドラッグで移動できます。"]');
+      const pane = map.querySelector('.leaflet-map-pane');
+      const before = pane.style.transform + pane.style.left;
       for (const [type, x, y] of [['mousedown', 100, 150], ['mousemove', 120, 160], ['mousemove', 160, 180], ['mouseup', 160, 180]]) {
-        map.dispatchEvent(new dom.window.MouseEvent(type, { bubbles: true, clientX: x, clientY: y, buttons: type === 'mouseup' ? 0 : 1 }));
+        const event = new dom.window.MouseEvent(type, { bubbles: true, clientX: x, clientY: y, buttons: type === 'mouseup' ? 0 : 1 });
+        Object.defineProperty(event, 'which', { value: 1 });
+        map.dispatchEvent(event);
         await new Promise(resolve => setTimeout(resolve, 30));
       }
-      assert.notEqual(pin.style.left, before, 'Dragging must move the map camera');
+      assert.notEqual(pane.style.transform + pane.style.left, before, 'Dragging must move the map camera');
     },
     screenTimers: () => [...intervals.values()].filter(delay => screenTimerDelays.includes(delay)),
     clipboard: () => clipboard,
@@ -130,6 +143,7 @@ test('create, edit, confirm, simulate walking, check in all pins and resume', as
   await app.click('縮小');
   await app.click('ピン1へ歩く');
   assert.equal(app.button('チェックインする').getAttribute('aria-disabled'), 'true');
+  await eventually(() => app.button('一時停止'));
   await app.click('一時停止');
   await app.click('速度 100倍');
   for (let index = 0; index < demoChallenge.initialPins.length; index++) {
@@ -141,7 +155,20 @@ test('create, edit, confirm, simulate walking, check in all pins and resume', as
   assert.ok(app.text().includes('5 / 5'));
   await eventually(() => app.watchers.size === 0, 'Location watcher must be removed on completion');
   await eventually(() => app.screenTimers().length === 0, 'Polling and clock timers must stop on completion');
-  await app.click('戻る');
+  assert.ok(!app.text().includes('図形の周長'), 'Automatic completion must not navigate to the result');
+  await app.click('結果を見る →');
+  await eventually(() => app.text().includes(`${demoChallenge.symbol} ${demoChallenge.name} 完成！`), 'Result screen must open');
+  await eventually(() => app.text().includes('/ 100 点'), 'Score must load');
+  for (const label of ['チーム テスト散歩部', '合計', '角度の正確さ', '辺の正確さ', '到達地点の周長', '目標距離', '歩いた距離', '5 / 5', 'プレビューの採点は端末内で計算しています']) {
+    assert.ok(app.text().includes(label), `Result must show: ${label}`);
+  }
+  assert.match(app.text(), /合計\d+(\.\d)?\/ 100 点/, 'Total is a number rounded to one decimal');
+  assert.match(app.text(), new RegExp(`形\\d+(\\.\\d)? / ${scoringConfig.shapeMaxPoints} 点`));
+  assert.match(app.text(), new RegExp(`距離\\d+(\\.\\d)? / ${scoringConfig.distanceMaxPoints} 点`));
+  assert.ok(!app.text().includes('採点しています…'));
+  assert.equal(app.button('現在地を表示'), undefined, 'Result screen has no locate button');
+  assert.deepEqual(app.screenTimers(), [], 'Result screen must not poll');
+  await app.click('チームルームに戻る');
   await app.click('チェックインを再開する');
   await eventually(() => app.text().includes('すべての地点に到達！'));
   assert.deepEqual(app.screenTimers(), [], 'A completed game must not start polling or clock timers');

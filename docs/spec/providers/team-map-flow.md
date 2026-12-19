@@ -6,7 +6,8 @@
 - 初期画面はTeamEntry。作成・参加成功後はTeamRoomへ進む。
 - `onChooseChallenge(team)` は非同期でChallengeまたはnullを返す。nullはキャンセルとしてルームに残る。
 - `onComplete(game)` はcompletedを確認したゲームを渡す。同じゲームの自動コールバックは一度だけ。画面に明示的な再表示ボタンを残す。
-- Appは開発用の組み立て例。サンプルユーザー、メモリRepository、星形Challengeを注入する。認証・ホーム・お題・結果画面は作らない。
+- Appは開発用の組み立て例。サンプルユーザー、メモリRepository、星形Challengeを注入する。認証・ホーム・お題画面は作らない。
+- 「結果を見る →」で `onComplete(game)` が成功したら、フロー内の結果画面（`../screens/game-result.md`）へ遷移し、`repository` を渡す。`simulation` がある場合は、その歩行済み経路を `walkedPath` として渡す。結果画面の戻るはチームルーム。
 - 開発用の固定データであることを、App外枠の細い「プレビュー」表示で区別する。
 - `onExit` がない場合は入口の戻るボタンを表示しない。統合時はホームへの遷移を注入する。
 - チーム・Challenge・ゲームをフローで保持し、入力値・選択ピン・パネルは各画面内に保持する。

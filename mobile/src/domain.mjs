@@ -1,4 +1,4 @@
-const EARTH_RADIUS_METERS = 6_371_000;
+export const EARTH_RADIUS_METERS = 6_371_000;
 const rad = value => value * Math.PI / 180;
 
 export function isCoordinate(value) {
@@ -17,6 +17,11 @@ export function distanceMeters(a, b) {
 export function perimeterMeters(pins) {
   if (pins.length < 2 || !pins.every(isCoordinate)) return 0;
   return pins.reduce((sum, pin, index) => sum + distanceMeters(pin, pins[(index + 1) % pins.length]), 0);
+}
+
+export function pathMeters(points) {
+  if (!Array.isArray(points) || points.length < 2 || !points.every(isCoordinate)) return 0;
+  return points.slice(1).reduce((sum, point, index) => sum + distanceMeters(points[index], point), 0);
 }
 
 export const formatKm = meters => `${(meters / 1000).toFixed(2)} km`;

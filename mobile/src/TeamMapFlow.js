@@ -5,6 +5,7 @@ import TeamJoin from './features/team/TeamJoin';
 import TeamRoom from './features/team/TeamRoom';
 import PlanningMap from './features/planning/PlanningMap';
 import CheckInMap from './features/checkin/CheckInMap';
+import GameResult from './features/result/GameResult';
 
 export default function TeamMapFlow({ user, repository, locationService, simulation, onExit, onChooseChallenge, onComplete }) {
   const [route, setRoute] = useState('entry');
@@ -12,6 +13,11 @@ export default function TeamMapFlow({ user, repository, locationService, simulat
   const [challenge, setChallenge] = useState(null);
   const [game, setGame] = useState(null);
   const [explainLocation, setExplainLocation] = useState(false);
+  const [result, setResult] = useState(null);
+  const showResult = useCallback(completedGame => {
+    setResult({ game: completedGame, walkedPath: simulation?.getSnapshot().trail ?? null });
+    setRoute('result');
+  }, [simulation]);
   const entry = useCallback(() => setRoute('entry'), []);
   const room = useCallback(() => setRoute('room'), []);
   const joined = useCallback(next => { setTeam(next); setRoute('room'); }, []);
@@ -24,6 +30,7 @@ export default function TeamMapFlow({ user, repository, locationService, simulat
   if (route === 'room' && team) return <TeamRoom initialTeam={team} user={user} repository={repository} onBack={entry} onChooseChallenge={onChooseChallenge} onResume={resume} />;
   if (route === 'planning' && team && challenge) return <PlanningMap team={team} user={user} challenge={challenge} repository={repository} locationService={locationService} onBack={room}
     onConfirmed={(next, explain) => { setGame(next); setExplainLocation(explain); setRoute('checkin'); }} />;
-  if (route === 'checkin' && game) return <CheckInMap simulation={simulation} key={game.id} initialGame={game} user={user} repository={repository} locationService={locationService} onBack={room} onComplete={onComplete} explainLocation={explainLocation} />;
+  if (route === 'checkin' && game) return <CheckInMap simulation={simulation} key={game.id} initialGame={game} user={user} repository={repository} locationService={locationService} onBack={room} onComplete={onComplete} onShowResult={showResult} explainLocation={explainLocation} />;
+  if (route === 'result' && result && team) return <GameResult game={result.game} team={team} repository={repository} walkedPath={result.walkedPath} onBack={room} />;
   return <TeamEntry onCreate={() => setRoute('create')} onJoin={() => setRoute('join')} onExit={onExit} />;
 }

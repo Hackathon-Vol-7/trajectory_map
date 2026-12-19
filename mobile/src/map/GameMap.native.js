@@ -4,7 +4,7 @@ import MapView, { Circle, Marker, Polyline } from 'react-native-maps';
 import { colors } from '../theme';
 
 export default function GameMap({ pins, checkedPinIds = [], selectedPinId, onSelectPin, onMapPress, onMovePin,
-  region, position, centerRequest = 0, editable = false, bottomPadding = 280 }) {
+  region, position, walkingPath = [], walkedPath = [], centerRequest = 0, editable = false, bottomPadding = 280 }) {
   const map = useRef(null);
   const ready = useRef(false);
   const currentPosition = useRef(position);
@@ -25,12 +25,9 @@ export default function GameMap({ pins, checkedPinIds = [], selectedPinId, onSel
     onMapReady={() => { ready.current = true; fit(); }} showsCompass={false} showsMyLocationButton={false}
     onPress={event => { if (editable && event.nativeEvent.action !== 'marker-press') onMapPress?.(event.nativeEvent.coordinate); }}
     mapPadding={{ top: 80, right: 0, bottom: bottomPadding, left: 0 }}>
-    {coordinates.length > 1 && <><Polyline coordinates={coordinates} strokeColor={colors.surface} strokeWidth={8} /><Polyline coordinates={coordinates} strokeColor={colors.primary} strokeWidth={4} /></>}
-    {pins.length > 2 && pins.map((pin, index) => {
-      const next = pins[(index + 1) % pins.length];
-      return checkedPinIds.includes(pin.id) && checkedPinIds.includes(next.id)
-        ? <Polyline key={`completed-${pin.id}`} coordinates={[pin, next]} strokeColor={colors.success} strokeWidth={4} /> : null;
-    })}
+    {coordinates.length > 1 && <><Polyline coordinates={coordinates} strokeColor={colors.surface} strokeWidth={8} /><Polyline coordinates={coordinates} strokeColor={colors.primary} strokeWidth={3} lineDashPattern={[8, 8]} /></>}
+    {walkingPath.length > 1 && <Polyline coordinates={walkingPath} strokeColor={colors.blue} strokeWidth={5} />}
+    {walkedPath.length > 1 && <Polyline coordinates={walkedPath} strokeColor={colors.success} strokeWidth={5} />}
     {pins.map((pin, index) => {
       const checked = checkedPinIds.includes(pin.id);
       const selected = selectedPinId === pin.id;

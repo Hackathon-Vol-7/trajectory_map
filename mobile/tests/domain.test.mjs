@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { arrivalState, distanceMeters, nameError, normalizeCode, perimeterMeters, planError, validCode } from '../src/domain.mjs';
+import { arrivalState, distanceMeters, nameError, normalizeCode, pathMeters, perimeterMeters, planError, validCode } from '../src/domain.mjs';
 import { demoChallenge, rules } from '../src/config.mjs';
 
 const point = { latitude: 35, longitude: 139 };
@@ -12,6 +12,17 @@ test('distance uses meters and closes the polygon including its last edge', () =
   assert.ok(Math.abs(distanceMeters(vertices[0], vertices[1]) - 111195) < 1);
   assert.ok(perimeterMeters(vertices) > 379000 && perimeterMeters(vertices) < 380000);
   assert.equal(distanceMeters({ latitude: NaN, longitude: 0 }, point), null);
+});
+
+test('walked path length is open, unlike the closed perimeter', () => {
+  const vertices = [{ latitude: 0, longitude: 0 }, { latitude: 0, longitude: 1 }, { latitude: 1, longitude: 0 }];
+  const open = distanceMeters(vertices[0], vertices[1]) + distanceMeters(vertices[1], vertices[2]);
+  assert.equal(pathMeters(vertices), open);
+  assert.ok(pathMeters(vertices) < perimeterMeters(vertices));
+  assert.equal(pathMeters([point]), 0);
+  assert.equal(pathMeters([]), 0);
+  assert.equal(pathMeters(null), 0);
+  assert.equal(pathMeters([point, { latitude: NaN, longitude: 0 }]), 0);
 });
 
 test('code normalization preserves invalid input so it cannot silently join a different team', () => {

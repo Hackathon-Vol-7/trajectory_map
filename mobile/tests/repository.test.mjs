@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMockRepository } from '../src/repositories/mockRepository.mjs';
-import { demoChallenge, demoUser } from '../src/config.mjs';
+import { demoChallenge, demoUser, scoringConfig } from '../src/config.mjs';
+import { scoreShape } from '../src/scoring.mjs';
 
 const now = 1_000_000;
 const setup = async () => {
@@ -71,4 +72,22 @@ test('completion is returned only after every required pin has been accepted', a
     assert.equal(game.status, index === game.pins.length - 1 ? 'completed' : 'active');
   }
   assert.equal(game.checkedPinIds.length, game.pins.length);
+});
+
+test('score is refused before completion and uses actual arrival positions, not planned pins', async () => {
+  const { repository, payload } = await setup();
+  let game = await repository.confirmPlan(payload);
+  await assert.rejects(repository.getScore(game.id), { message: 'まだ全ピンに到達していません。' });
+  // Arrive 20 m north of every pin (inside the 50 m radius), so actual and planned shapes differ in position.
+  const north = 20 / 111_195;
+  const arrive = pin => ({ latitude: pin.latitude + north, longitude: pin.longitude, accuracy: 8, timestamp: now });
+  for (const pin of game.pins) {
+    game = await repository.checkIn({ gameId: game.id, userId: demoUser.id, pinId: pin.id, position: arrive(pin) });
+  }
+  // A duplicate submission from elsewhere in range must not overwrite the first arrival.
+  await repository.checkIn({ gameId: game.id, userId: demoUser.id, pinId: game.pins[0].id, position: { ...game.pins[0], accuracy: 8, timestamp: now } });
+  assert.equal(Object.hasOwn(game, 'arrivals'), false, 'Arrival positions stay inside the repository');
+  const score = await repository.getScore(game.id);
+  const expected = scoreShape({ shape: demoChallenge.shape, points: game.pins.map(arrive), targetMeters: demoChallenge.targetMeters });
+  assert.deepEqual(score, { gameId: game.id, logicVersion: scoringConfig.logicVersion, ...expected });
 });

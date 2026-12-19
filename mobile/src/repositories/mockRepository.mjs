@@ -1,11 +1,14 @@
-import { demoTeams, rules as defaultRules } from '../config.mjs';
+import { demoTeams, rules as defaultRules, scoringConfig } from '../config.mjs';
 import { arrivalState, nameError, normalizeCode, planError, validCode } from '../domain.mjs';
+import { scoreShape } from '../scoring.mjs';
 
 const copy = value => JSON.parse(JSON.stringify(value));
 
 export function createMockRepository({ rules = defaultRules, now = Date.now, seedTeams = demoTeams } = {}) {
   const teams = new Map(seedTeams.map(team => [team.id, copy(team)]));
   const games = new Map();
+  // Private like a server table: gameId -> Map(pinId -> arrival coordinate). Never copied into Game.
+  const arrivals = new Map();
   let sequence = 0;
   const makeId = prefix => `${prefix}-${now()}-${++sequence}`;
   const teamById = id => {
@@ -77,8 +80,18 @@ export function createMockRepository({ rules = defaultRules, now = Date.now, see
       const state = arrivalState(pin, position, rules, now());
       if (!state.eligible) throw new Error(state.reason);
       game.checkedPinIds.push(pinId);
+      if (!arrivals.has(game.id)) arrivals.set(game.id, new Map());
+      arrivals.get(game.id).set(pinId, { latitude: position.latitude, longitude: position.longitude });
       if (game.checkedPinIds.length === game.pins.length) game.status = 'completed';
       return copy(game);
+    },
+    async getScore(gameId) {
+      const game = gameById(gameId);
+      if (game.status !== 'completed') throw new Error('まだ全ピンに到達していません。');
+      const reached = arrivals.get(game.id);
+      const points = game.pins.map(pin => reached.get(pin.id));
+      const score = scoreShape({ shape: game.challenge.shape, points, targetMeters: game.challenge.targetMeters }, scoringConfig);
+      return { gameId: game.id, logicVersion: scoringConfig.logicVersion, ...score };
     },
   };
 }

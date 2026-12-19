@@ -57,7 +57,10 @@ export default function PlanningMap({ team, user, challenge, repository, locatio
     if (permission?.status === 'granted') { pendingCenter.current = true; setLocating(true); setSheet(null); }
   }
   async function confirm() {
-    const game = await action.run(() => repository.confirmPlan({ teamId: team.id, userId: user.id, challenge, pins }));
+    const game = await action.run(async () => {
+      await locationService.validatePlan?.(pins);
+      return repository.confirmPlan({ teamId: team.id, userId: user.id, challenge, pins });
+    });
     if (game) onConfirmed(game, location.permission?.status !== 'granted');
   }
   const validation = planError(pins, challenge);

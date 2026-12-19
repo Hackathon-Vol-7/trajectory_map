@@ -1,5 +1,5 @@
-import { StyleSheet, Text, View } from 'react-native';
-import { Button } from './ui';
+import { Linking, StyleSheet, Text, View } from 'react-native';
+import { Button, Message } from './ui';
 import { colors } from '../theme';
 
 export default function SimulationControls({ simulation, state, pin, number, disabled }) {
@@ -7,9 +7,16 @@ export default function SimulationControls({ simulation, state, pin, number, dis
     <View style={styles.row}><Text style={styles.title}>模擬散歩</Text>
       <Button label={`速度 ${state.speed}倍`} variant="ghost" onPress={simulation.cycleSpeed} style={styles.small} />
     </View>
-    <Text style={styles.hint}>GPS不要・直線移動。到着したらチェックイン。</Text>
-    <Button label={state.walking ? '一時停止' : `ピン${number}へ歩く`} variant="secondary"
-      disabled={disabled} onPress={() => state.walking ? simulation.stop() : simulation.walkTo(pin)} style={styles.small} />
+    <Text style={styles.hint}>道路に沿って移動。到着したらチェックイン。</Text>
+    <Text style={styles.hint}>紫破線: お手本 ／ 青: 徒歩経路 ／ 緑: 歩行済み</Text>
+    <Text style={styles.hint}>経路検索時に選択した座標を外部サービスへ送ります。</Text>
+    <Text accessibilityRole="link" onPress={() => Linking.openURL('https://routing.openstreetmap.de/about.html')} style={styles.hint}>経路: FOSSGIS / OSRM・© OpenStreetMap contributors</Text>
+    <Text accessibilityRole="link" onPress={() => Linking.openURL('https://www.openstreetmap.org/fixthemap')} style={styles.hint}>地図を修正</Text>
+    {state.notice && <Text style={styles.hint}>{state.notice}</Text>}
+    {state.loading && <Text style={styles.hint}>経路を取得中…</Text>}
+    <Message>{state.error}</Message>
+    <Button label={state.loading ? '経路取得をキャンセル' : state.walking ? '一時停止' : `ピン${number}へ歩く`} variant="secondary"
+      disabled={disabled} onPress={() => (state.walking || state.loading) ? simulation.stop() : simulation.walkTo(pin)} style={styles.small} />
   </View>;
 }
 const styles = StyleSheet.create({

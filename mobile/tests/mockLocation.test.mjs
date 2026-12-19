@@ -4,34 +4,62 @@ import { createMockLocationService } from '../src/services/mockLocation.mjs';
 import { demoChallenge, simulationConfig } from '../src/config.mjs';
 import { distanceMeters } from '../src/domain.mjs';
 
-function fixture() {
-  let time = 1000, tick, running = false;
-  const service = createMockLocationService({ now: () => time, schedule: fn => { tick = fn; running = true; return 1; }, cancel: () => { running = false; } });
-  return { service, active: () => running, advance: (count = 1) => { for (let n = 0; n < count; n++) { time += simulationConfig.tickMs; if (running) tick(); } } };
+function fixture(customRouter) {
+  let time = 1000, tick, running = false, calls = 0;
+  const router = customRouter ?? { async route([start, end]) {
+    calls++;
+    return { path: [start, { latitude: start.latitude, longitude: end.longitude }, end], waypoints: [start, end] };
+  } };
+  const service = createMockLocationService({ router, now: () => time, schedule: fn => { tick = fn; running = true; return 1; }, cancel: () => { running = false; } });
+  return { service, active: () => running, calls: () => calls, advance: (count = 1) => { for (let n = 0; n < count; n++) { time += simulationConfig.tickMs; if (running) tick(); } } };
 }
-test('mock walking advances, pauses, accelerates and stops exactly at target', async () => {
+test('walk follows a corner instead of the diagonal, pauses and resumes without fetching again', async () => {
   const f = fixture(), service = f.service, target = demoChallenge.initialPins[0];
   const unsubscribe = await service.watchPosition(() => {});
   const start = await service.getPosition();
   assert.ok(distanceMeters(start, target) > 50);
-  service.walkTo(target); f.advance();
+  await service.walkTo(target); f.advance();
   const moved = await service.getPosition();
-  assert.ok(distanceMeters(moved, target) < distanceMeters(start, target));
+  assert.equal(moved.latitude, start.latitude, 'must follow horizontal road before turning north');
+  assert.ok(moved.longitude > start.longitude);
   service.stop(); f.advance(5);
-  assert.equal((await service.getPosition()).latitude, moved.latitude);
+  assert.equal((await service.getPosition()).longitude, moved.longitude);
   service.cycleSpeed(); assert.equal(service.getSnapshot().speed, 400);
-  service.walkTo(target); f.advance(100);
+  await service.walkTo(target); f.advance(100);
+  assert.equal(f.calls(), 1);
   const end = await service.getPosition();
   assert.equal(end.latitude, target.latitude); assert.equal(end.longitude, target.longitude);
+  assert.ok(service.getSnapshot().trail.some(point => point.latitude === start.latitude && point.longitude === target.longitude), 'trail must contain the corner');
   assert.equal(service.getSnapshot().walking, false);
   unsubscribe(); assert.equal(f.active(), false);
 });
-test('unsubscribe stops a walk and invalid coordinates are rejected', async () => {
-  const f = fixture(), service = f.service;
-  assert.equal((await service.getPermission()).status, 'granted');
+test('cancel discards late route responses and removes the timer', async () => {
+  let resolve;
+  const f = fixture({ route: () => new Promise(done => { resolve = done; }) }), service = f.service;
   const unsubscribe = await service.watchPosition(() => {});
-  assert.throws(() => service.walkTo({ latitude: NaN, longitude: 0 }));
-  service.walkTo(demoChallenge.initialPins[1]); unsubscribe();
-  assert.equal(service.getSnapshot().walking, false); assert.equal(f.active(), false);
+  const start = await service.getPosition();
+  const pending = service.walkTo(demoChallenge.initialPins[1]);
+  assert.equal(service.getSnapshot().loading, true);
+  unsubscribe();
+  resolve({ path: [start, demoChallenge.initialPins[1]], waypoints: [start, demoChallenge.initialPins[1]] });
+  await pending;
+  assert.equal(service.getSnapshot().walking, false); assert.equal(service.getSnapshot().loading, false);
+  assert.equal(f.active(), false); assert.equal((await service.getPosition()).latitude, start.latitude);
   service.dispose();
+});
+test('route failure never falls back to straight walking', async () => {
+  const f = fixture({ route: async () => { throw new Error('経路なし'); } });
+  const off = await f.service.watchPosition(() => {}), start = await f.service.getPosition();
+  await f.service.walkTo(demoChallenge.initialPins[0]); f.advance(100);
+  assert.equal(f.service.getSnapshot().error, '経路なし');
+  assert.equal((await f.service.getPosition()).latitude, start.latitude);
+  await f.service.walkTo({ latitude: NaN, longitude: 0 });
+  assert.match(f.service.getSnapshot().error, /座標が不正/); off();
+});
+test('road endpoint outside arrival radius is rejected without moving', async () => {
+  const f = fixture({ route: async ([start]) => ({ path: [start, { latitude: 0, longitude: 0 }] }) });
+  const off = await f.service.watchPosition(() => {});
+  await f.service.walkTo(demoChallenge.initialPins[0]);
+  assert.match(f.service.getSnapshot().error, /徒歩経路から離れ/);
+  assert.equal(f.service.getSnapshot().walking, false); off();
 });

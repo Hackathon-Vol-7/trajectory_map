@@ -12,7 +12,7 @@ export default function MapLayout({ title, onBack, right, mapProps, onLocate, ch
   return <View style={styles.screen}>
     <GameMap {...mapProps} bottomPadding={panelHeight} />
     <Header title={title} onBack={onBack} right={right} floating />
-    <View style={[styles.locate, { bottom: panelHeight + 20 }]}><IconButton name="target" label="現在地を表示" onPress={onLocate} /></View>
+    {onLocate && <View style={[styles.locate, { bottom: panelHeight + 20 }]}><IconButton name="target" label="現在地を表示" onPress={onLocate} /></View>}
     <View onLayout={event => setPanelHeight(event.nativeEvent.layout.height)} style={[styles.panel, { paddingBottom: Math.max(insets.bottom, 16), maxHeight: height * 0.52 }]}>
       <View style={styles.handle} />
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">{children}</ScrollView>
