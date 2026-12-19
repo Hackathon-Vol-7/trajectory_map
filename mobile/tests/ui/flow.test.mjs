@@ -205,7 +205,7 @@ test('create, edit, confirm, simulate walking, check in all pins and resume', as
   await app.click('ピン1を選択');
   await eventually(() => app.text().includes('ピン1にチェックイン') && app.text().includes('担当 ユイ'));
   await eventually(() => app.labelled('ユイの現在地'), 'Teammate marker is shown on the map');
-  await eventually(() => app.text().includes('ユイ担当ピンにすべて到達') && app.text().includes('1 / 5'), `Teammate checks in pin 1: ${app.text().slice(-400)}`);
+  await eventually(() => app.text().includes('ユイピン2まで辺をなぞって移動中') && app.text().includes('1 / 5'), `Teammate checks in pin 1, then traces the side 1 -> 2: ${app.text().slice(-400)}`);
   await eventually(() => app.labelled('ピン1 到達済み'), 'Map marks pin 1 as checked');
   await eventually(() => app.text().includes('ピン2にチェックイン'), 'Selection moves to the user\'s pin when a teammate checks in the selected one');
   assert.ok(!app.text().includes('リク'), 'Members without assigned pins do not walk');
@@ -229,16 +229,23 @@ test('create, edit, confirm, simulate walking, check in all pins and resume', as
     await app.click(`ピン${index + 1}へ歩く`);
     await eventually(() => app.button('チェックインする')?.getAttribute('aria-disabled') !== 'true' && app.button('チェックインする'));
     await app.click('チェックインする');
+    // After each check-in the next pin (the end of that side) is selected; the hint shows only for the user's own pin 2.
+    const next = index + 2 > demoChallenge.initialPins.length ? 1 : index + 2;
+    await eventually(() => app.text().includes(`ピン${next}にチェックイン`) || app.text().includes('すべての地点に到達！'), `Side end selected after pin ${index + 1}`);
+    assert.equal(app.text().includes('図形の辺に沿って歩きましょう。'), index === 1, `Tracing hint only for the user's own side (after pin ${index + 1})`);
   }
   await eventually(() => app.text().includes('すべての地点に到達！'));
   assert.ok(app.text().includes('5 / 5'));
-  await eventually(() => app.watchers.size === 0, 'Location watcher must be removed on completion');
-  await eventually(() => app.screenTimers().length === 0, 'Polling and clock timers must stop on completion');
+  // Polling and the arrival clock stop; only the simulation tick keeps running so the last side (5 -> 1) can still be traced.
+  await eventually(() => app.screenTimers().every(delay => delay === simulationConfig.tickMs), 'Polling and clock timers must stop on completion');
+  await app.click('ピン1へ歩く');
+  await eventually(() => app.button('ピン1へ歩く'), 'The user finishes tracing the side 5 -> 1');
+  assert.ok(app.text().includes('メンバーの状況'), 'Member status stays visible after completion');
   assert.ok(!app.text().includes('図形の周長'), 'Automatic completion must not navigate to the result');
   await app.click('結果を見る →');
   await eventually(() => app.text().includes(`${demoChallenge.symbol} ${demoChallenge.name} 完成！`), 'Result screen must open');
   await eventually(() => app.text().includes('/ 100 点'), 'Score must load');
-  for (const label of ['チーム テスト散歩部', '合計', '角度の正確さ', '辺の正確さ', '到達地点の周長', '目標距離', '歩いた距離', '5 / 5']) {
+  for (const label of ['チーム テスト散歩部', '合計', '角度の正確さ', '辺の正確さ', '辺のなぞり度', '到達地点の周長', '目標距離', '歩いた距離', '5 / 5']) {
     assert.ok(app.text().includes(label), `Result must show: ${label}`);
   }
   assert.ok(app.text().includes('チェックインした人'));

@@ -32,6 +32,17 @@ function legStart(result, from, target, onRoad) {
 
 const southWestOf = point => ({ latitude: point.latitude - simulationConfig.startOffset, longitude: point.longitude - simulationConfig.startOffset });
 
+// Stops for one member (docs/spec/services/mock-teammates.md): each assigned pin i (checked in), then the
+// end of its side i -> i+1 (walked through) unless that pin is the member's own later stop anyway.
+export function stopsFor(pins, memberId) {
+  const stop = (pin, checkIn) => ({ id: pin.id, latitude: pin.latitude, longitude: pin.longitude, checkIn });
+  return pins.flatMap((pin, index) => {
+    if (pin.assigneeId !== memberId) return [];
+    const next = (index + 1) % pins.length;
+    const owned = pins[next].assigneeId === memberId && next > index;
+    return owned || pins.length < 2 ? [stop(pin, true)] : [stop(pin, true), stop(pins[next], false)];
+  });
+}
 export function createMockLocationService({ now = Date.now, schedule = setInterval, cancel = clearInterval, router = createWalkingRouter() } = {}) {
   // The user's start doubles as the meeting point every demo teammate leaves from.
   const meetingPoint = southWestOf(demoChallenge.initialPins[0]);
@@ -43,7 +54,8 @@ export function createMockLocationService({ now = Date.now, schedule = setInterv
   const sample = () => ({ ...coordinate, accuracy: simulationConfig.accuracy, timestamp: now() });
   let team = null;
   const teammates = () => team ? team.walkers.map(walker => ({ id: walker.id, name: walker.name, color: walker.color, status: walker.status,
-    targetPinId: walker.status === 'done' ? null : walker.targets[0]?.id ?? null, position: { ...walker.position }, trail: walker.trail, error: walker.error })) : [];
+    targetPinId: walker.status === 'done' ? null : walker.targets[0]?.id ?? null,
+    tracing: walker.status !== 'done' && walker.targets[0]?.checkIn === false, position: { ...walker.position }, trail: walker.trail, error: walker.error })) : [];
   const snapshot = () => ({ walking, loading, error, speed, path, trail, teammates: teammates() });
   const notify = () => { for (const listener of listeners) listener(snapshot()); };
   const publish = () => { for (const watcher of watchers) watcher(sample()); };
@@ -74,7 +86,6 @@ export function createMockLocationService({ now = Date.now, schedule = setInterv
   }
   const fail = (walker, failure) => { walker.status = 'error'; walker.error = failure instanceof Error ? failure.message : '移動できませんでした。'; notify(); };
   async function nextLeg(walker, run) {
-    while (walker.targets.length && run.isChecked(walker.targets[0].id)) walker.targets.shift();
     if (!walker.targets.length) { walker.status = 'done'; walker.error = ''; notify(); return; }
     const target = walker.targets[0];
     walker.status = 'loading'; walker.error = ''; notify();
@@ -93,6 +104,9 @@ export function createMockLocationService({ now = Date.now, schedule = setInterv
     } finally { run.controllers.delete(request); }
   }
   async function arrive(walker, run) {
+    const stop = walker.targets[0];
+    // Edge ends and pins someone already checked are walked through without checking in.
+    if (!stop.checkIn || run.isChecked(stop.id)) { walker.targets.shift(); await nextLeg(walker, run); return; }
     walker.status = 'checking';
     try {
       const game = await run.checkIn({ userId: walker.id, pinId: walker.targets[0].id, position: { ...walker.position, accuracy: simulationConfig.accuracy, timestamp: now() } });
@@ -172,7 +186,7 @@ export function createMockLocationService({ now = Date.now, schedule = setInterv
       const run = { isChecked, checkIn, onCheckIn, controllers: new Set(), walkers: [], active: true };
       for (const member of members) {
         if (member.id === userId) continue;
-        const targets = pins.filter(pin => pin.assigneeId === member.id && !isChecked(pin.id)).map(pin => ({ id: pin.id, latitude: pin.latitude, longitude: pin.longitude }));
+        const targets = stopsFor(pins, member.id);
         if (!targets.length) continue;
         run.walkers.push({ id: member.id, name: member.name, color: member.color, targets, status: 'loading', position: { ...meetingPoint },
           trail: [], path: [], cursor: 0, error: '', onRoad: false });

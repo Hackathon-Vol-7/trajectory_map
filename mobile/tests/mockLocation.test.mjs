@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMockLocationService } from '../src/services/mockLocation.mjs';
+import { createMockLocationService, stopsFor } from '../src/services/mockLocation.mjs';
 import { demoChallenge, simulationConfig } from '../src/config.mjs';
 import { distanceMeters } from '../src/domain.mjs';
 
@@ -89,18 +89,35 @@ async function walkUntil(f, done, rounds = 400) {
   for (let round = 0; round < rounds && !done(); round++) { f.advance(); await flush(); }
 }
 
+test('stops: each assigned pin, then the end of its side unless it is the member\'s own later pin', () => {
+  const stops = (assignees, member) => stopsFor(assignees.map((assigneeId, index) => ({ id: `p${index + 1}`, latitude: 35, longitude: 139 + index * 0.001, assigneeId })), member)
+    .map(stop => `${stop.id}${stop.checkIn ? '' : '~'}`).join(' ');
+  assert.equal(stops(['yui', 'yui', 'riku', 'riku', 'me'], 'yui'), 'p1 p2 p3~');
+  assert.equal(stops(['yui', 'yui', 'riku', 'riku', 'me'], 'riku'), 'p3 p4 p5~');
+  assert.equal(stops(['yui', null, 'yui'], 'yui'), 'p1 p2~ p3 p1~', 'the last pin wraps back to an earlier own pin as a side end');
+  assert.equal(stops(['me', 'me'], 'yui'), '');
+});
+
 test('teammates walk their own pins in pin order and check in as themselves', async () => {
   const f = fixture(), checked = new Set(['star-3']), calls = [], games = [];
   const off = await f.service.watchPosition(() => {});
   f.service.startTeammates({ members: teamMembers, pins: teamPins, userId: 'me', isChecked: id => checked.has(id),
     async checkIn(request) { calls.push(request); checked.add(request.pinId); return { checkedPinIds: [...checked] }; }, onCheckIn: game => games.push(game) });
   const initial = f.service.getSnapshot().teammates;
-  assert.deepEqual(initial.map(item => item.name), ['ユイ'], 'only members with unchecked assigned pins walk; riku\'s pin 3 is already checked');
+  assert.deepEqual(initial.map(item => item.name), ['ユイ', 'リク'], 'members with assigned pins walk, checked or not');
   assert.equal(initial[0].status, 'loading');
   const meeting = await f.service.getPosition();
   assert.deepEqual([initial[0].position.latitude, initial[0].position.longitude], [meeting.latitude, meeting.longitude], 'teammates leave from the user\'s start (meeting point)');
-  await walkUntil(f, () => f.service.getSnapshot().teammates[0].status === 'done');
-  assert.deepEqual(calls.map(call => [call.userId, call.pinId]), [['yui', 'star-1'], ['yui', 'star-2']]);
+  const tracing = new Set();
+  await walkUntil(f, () => {
+    for (const mate of f.service.getSnapshot().teammates) if (mate.tracing) tracing.add(`${mate.id}>${mate.targetPinId}`);
+    return f.service.getSnapshot().teammates.every(mate => mate.status === 'done');
+  }, 1200);
+  assert.deepEqual(calls.map(call => [call.userId, call.pinId]), [['yui', 'star-1'], ['yui', 'star-2']],
+    'only unchecked assigned pins are checked in; riku walks through the already checked pin 3 and side ends are never checked in');
+  assert.deepEqual([...tracing].sort(), ['riku>star-4', 'yui>star-3'], 'each member traces the side after their pin');
+  const riku = f.service.getSnapshot().teammates[1];
+  assert.ok(distanceMeters(riku.position, teamPins[3]) < 0.01, 'riku ends at the end of the side 3 -> 4');
   for (const call of calls) {
     const pin = teamPins.find(item => item.id === call.pinId);
     assert.ok(distanceMeters(call.position, pin) < 0.01, 'checks in at the pin');

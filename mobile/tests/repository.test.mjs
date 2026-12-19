@@ -92,6 +92,10 @@ test('score is refused before completion and uses actual arrival positions, not 
   const score = await repository.getScore(game.id);
   const expected = scoreShape({ shape: demoChallenge.shape, points: game.pins.map(arrive), targetMeters: demoChallenge.targetMeters });
   assert.deepEqual(score, { gameId: game.id, logicVersion: scoringConfig.logicVersion, ...expected });
+  assert.equal(score.shape.traceAccuracy, null, 'no trails, no edge tracing');
+  const trails = [game.pins.map(arrive)];
+  const traced = await repository.getScore(game.id, { trails });
+  assert.deepEqual(traced.shape, scoreShape({ shape: demoChallenge.shape, points: game.pins.map(arrive), targetMeters: demoChallenge.targetMeters, trails }).shape, 'trails are passed to scoring');
 });
 
 test('the challenge is drawn uniformly, fixed per team, and only by the leader', async () => {

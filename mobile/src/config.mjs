@@ -65,6 +65,9 @@ export const scoringConfig = Object.freeze({
   anglePenaltyPerDeg: 2,
   sidePenaltyPerRatio: 100,
   distancePenaltyRatio: 1,
+  // Preview-only edge tracing (docs/spec/services/scoring.md 4.3): check points every N m, counted within M m of a trail.
+  traceSampleMeters: 10,
+  traceToleranceMeters: 30,
   shapeMaxPoints: 70,
   distanceMaxPoints: 30,
   minSideLengthMeters: 1,

@@ -106,12 +106,12 @@ export function createMockRepository({ rules = defaultRules, now = Date.now, see
       if (game.checkedPinIds.length === game.pins.length) game.status = 'completed';
       return copy(game);
     },
-    async getScore(gameId) {
+    async getScore(gameId, { trails } = {}) {
       const game = gameById(gameId);
       if (game.status !== 'completed') throw new Error('まだ全ピンに到達していません。');
       const reached = arrivals.get(game.id);
       const points = game.pins.map(pin => reached.get(pin.id));
-      const score = scoreShape({ shape: game.challenge.shape, points, targetMeters: game.challenge.targetMeters }, scoringConfig);
+      const score = scoreShape({ shape: game.challenge.shape, points, targetMeters: game.challenge.targetMeters, trails }, scoringConfig);
       return { gameId: game.id, logicVersion: scoringConfig.logicVersion, ...score };
     },
   };

@@ -24,6 +24,29 @@ test('perfect square scores 100 with right angles', () => {
   for (const angle of got.shape.anglesDeg) near('anglesDeg', angle, 90, 0.2);
 });
 
+test('edge tracing counts check points within the tolerance of any trail', () => {
+  // A trail along the bottom side and up the right side 20 m outside the square; nothing on the other two sides.
+  const trail = [offset(0, -20), offset(520, -20), offset(520, 500)];
+  const got = scoreShape({ shape: 'square', points: square, targetMeters: 2000, trails: [trail] });
+  // Only the check point 5 m from each shared corner (25 m from the trail) counts on the untouched sides: 1 of 50.
+  assert.deepEqual(got.shape.edgeTraces, [100, 100, 2, 2]);
+  assert.equal(got.shape.traceAccuracy, 51);
+  near('accuracy', got.shape.accuracy, (100 + 100 + 51) / 3, 0.2);
+  const far = [offset(0, -40), offset(500, -40)];
+  assert.deepEqual(scoreShape({ shape: 'square', points: square, targetMeters: 2000, trails: [far] }).shape.edgeTraces, [0, 0, 0, 0], 'beyond 30 m does not count');
+  const split = [[offset(0, 0), offset(250, 0)], [offset(250, 0), offset(500, 0)], [offset(0, 250)]];
+  const parts = scoreShape({ shape: 'square', points: square, targetMeters: 2000, trails: split }).shape.edgeTraces;
+  assert.equal(parts[0], 100, 'several members\' trails combine');
+  // 6 check points around the single point plus 3 near the corner the bottom trail touches: 9 of 50.
+  near('a single-point trail covers only nearby check points', parts[3], 18, 0.1);
+  const none = scoreShape({ shape: 'square', points: square, targetMeters: 2000, trails: [] });
+  assert.equal(none.shape.traceAccuracy, 0);
+  const plain = scoreShape({ shape: 'square', points: square, targetMeters: 2000 });
+  assert.equal(plain.shape.traceAccuracy, null);
+  assert.equal(plain.shape.edgeTraces, null);
+  near('accuracy without trails', plain.shape.accuracy, 100, 0.2);
+});
+
 test('perfect triangle scores 100', () => {
   const h = 600 * Math.sqrt(3) / 2;
   near('total', scoreShape({ shape: 'triangle', points: [offset(0, 0), offset(600, 0), offset(300, h)], targetMeters: 1800 }).total, 100, 0.5);
@@ -114,7 +137,8 @@ test('an irregular star in Yoyogi Park matches the Go result exactly', () => {
   const got = scoreShape({ shape: 'star', points, targetMeters: 1000 });
   assert.deepEqual(got, {
     total: 59.1,
-    shape: { points: 31.9, accuracy: 45.6, angleAccuracy: 76.2, sideAccuracy: 14.9,
+    // traceAccuracy / edgeTraces are preview-only (null without trails); the Go result has no such fields yet.
+    shape: { points: 31.9, accuracy: 45.6, angleAccuracy: 76.2, sideAccuracy: 14.9, traceAccuracy: null, edgeTraces: null,
       anglesDeg: [38.9, 62.8, 14.3, 28.3, 35.7], sideLengthsMeters: [145.2, 189.9, 268.8, 251.4, 237.8] },
     distance: { points: 27.2, accuracy: 90.7, perimeterMeters: 1093.1, targetMeters: 1000 },
   });

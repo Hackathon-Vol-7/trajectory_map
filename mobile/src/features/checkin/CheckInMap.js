@@ -29,7 +29,9 @@ export default function CheckInMap({ initialGame, team, user, repository, locati
   const notified = useRef(false);
   const action = useAsyncAction();
   const completed = game.status === 'completed';
-  const location = useLocation(locationService, !completed);
+  // Opened on an unfinished game, the simulation keeps running after completion so everyone can finish tracing their sides.
+  const startedOpen = useRef(initialGame.status !== 'completed');
+  const location = useLocation(locationService, !completed || (Boolean(simulation) && startedOpen.current));
   const back = useCallback(() => { if (!action.busy) onBack(); }, [action.busy, onBack]);
   useBack(back);
   const fetchGame = useCallback(() => repository.getGame(initialGame.id), [repository, initialGame.id]);
@@ -38,12 +40,13 @@ export default function CheckInMap({ initialGame, team, user, repository, locati
   const polling = usePolling(fetchGame, acceptGame, !completed);
   const checkedIds = useRef(game.checkedPinIds);
   checkedIds.current = game.checkedPinIds;
+  // Completion does not stop the members' tracing.
   useEffect(() => {
-    if (completed || !simulation?.startTeammates) return;
+    if (!startedOpen.current || !simulation?.startTeammates) return;
     return simulation.startTeammates({ members: team?.members ?? [], pins: initialGame.pins, userId: user.id,
       isChecked: id => checkedIds.current.includes(id),
       checkIn: request => repository.checkIn({ gameId: initialGame.id, ...request }), onCheckIn: acceptGame });
-  }, [simulation, completed, team, initialGame, user.id, repository, acceptGame]);
+  }, [simulation, team, initialGame, user.id, repository, acceptGame]);
   useEffect(() => {
     if (completed) return;
     const timer = setInterval(() => setNow(Date.now()), rules.arrivalClockMs);
@@ -56,13 +59,20 @@ export default function CheckInMap({ initialGame, team, user, repository, locati
   useEffect(() => {
     if (completed && !notified.current) { notified.current = true; action.run(() => onComplete(game)); }
   }, [completed, game, onComplete, action.run]);
+  // The pin before `id` in the closed loop; the user walks the side from it when it is theirs.
+  const previousPin = id => {
+    const index = game.pins.findIndex(item => item.id === id);
+    return game.pins[(index - 1 + game.pins.length) % game.pins.length];
+  };
+  const isOwnSideEnd = id => game.pins.length > 1 && previousPin(id).assigneeId === user.id;
   // When someone else checks in the selected pin, move on to the user's next pin.
-  // Only a transition to checked moves the selection; a checked pin the user picks stays selected.
+  // Only a transition to checked moves the selection; a checked pin the user picks stays selected,
+  // and so does the end of the user's own side.
   const previousChecked = useRef(game.checkedPinIds);
   useEffect(() => {
     const before = previousChecked.current;
     previousChecked.current = game.checkedPinIds;
-    if (before.includes(selected) || !game.checkedPinIds.includes(selected)) return;
+    if (before.includes(selected) || !game.checkedPinIds.includes(selected) || isOwnSideEnd(selected)) return;
     const nextPin = nextPinFor(game, user.id);
     if (nextPin) setSelected(nextPin.id);
   }, [game, selected, user.id]);
@@ -73,14 +83,15 @@ export default function CheckInMap({ initialGame, team, user, repository, locati
   const assignee = members.find(member => member.id === pin.assigneeId) ?? null;
   const arrival = arrivalState(pin, location.position, rules, now);
   const permitted = location.permission?.status === 'granted';
+  const sideFrom = isOwnSideEnd(pin.id) && game.checkedPinIds.includes(previousPin(pin.id).id) ? (pinIndex - 1 + game.pins.length) % game.pins.length + 1 : null;
   const eligible = !walk?.walking && !walk?.loading && permitted && !location.error && !location.busy && arrival.eligible && !checked && !completed;
   async function checkIn() {
     if (!eligible) return;
     const next = await action.run(() => repository.checkIn({ gameId: game.id, userId: user.id, pinId: pin.id, position: location.position }));
     if (next) {
       setGame(next);
-      const nextPin = nextPinFor(next, user.id);
-      if (nextPin) setSelected(nextPin.id);
+      // Next, trace the side from the checked pin to the following one.
+      setSelected(next.pins[(pinIndex + 1) % next.pins.length].id);
     }
   }
   async function showResult() {
@@ -98,10 +109,11 @@ export default function CheckInMap({ initialGame, team, user, repository, locati
   function teammateStatus(mate) {
     const target = game.pins.find(item => item.id === mate.targetPinId);
     if (mate.status === 'error') return mate.error;
-    if (mate.status === 'done' || !target) return '担当ピンにすべて到達';
+    if (mate.status === 'done' || !target) return '担当の辺をすべて歩きました';
     if (mate.status === 'loading') return `ピン${pinNumber(target.id)}への経路を取得中…`;
     if (mate.status === 'checking') return `ピン${pinNumber(target.id)}にチェックイン中…`;
-    return `ピン${pinNumber(target.id)}へ移動中（あと${Math.round(distanceMeters(mate.position, target))} m）`;
+    const left = Math.round(distanceMeters(mate.position, target));
+    return mate.tracing ? `ピン${pinNumber(target.id)}まで辺をなぞって移動中（あと${left} m）` : `ピン${pinNumber(target.id)}へ移動中（あと${left} m）`;
   }
   const distance = arrival.distance === null ? '—' : `${Math.round(arrival.distance)} m`;
   const accuracy = Number.isFinite(location.position?.accuracy) ? `±${Math.round(location.position.accuracy)} m` : '—';
@@ -117,10 +129,11 @@ export default function CheckInMap({ initialGame, team, user, repository, locati
         {assignee && <Avatar color={assignee.color} size={20} />}
         <Text style={[textStyles.body, styles.assigneeText]}>担当 {assigneeLabel(pin, members, user.id)}</Text>
       </View>}
+      {sideFrom !== null && <Text style={textStyles.body}>ピン{sideFrom}からピン{pinIndex + 1}まで、図形の辺に沿って歩きましょう。</Text>}
       <View style={styles.progress} accessibilityLabel={`${game.pins.length}地点中${game.checkedPinIds.length}地点に到達`}>
         {game.pins.map((item, index) => <View key={item.id} style={[styles.segment, { backgroundColor: index < game.checkedPinIds.length ? colors.success : colors.line }]} />)}
       </View>
-      {!completed && teammates.length > 0 && <View style={styles.mates}>
+      {teammates.length > 0 && <View style={styles.mates}>
         <Text style={textStyles.label}>メンバーの状況</Text>
         {teammates.map(mate => {
           const status = teammateStatus(mate);
@@ -136,7 +149,7 @@ export default function CheckInMap({ initialGame, team, user, repository, locati
         <Text style={[styles.state, { color: eligible || checked || completed ? colors.success : colors.muted }]}>{completed ? '全地点の到達を確認しました' : stateText}</Text>
         {!completed && <Text style={styles.distance}>距離 {distance} / 精度 {accuracy}</Text>}
       </View>
-      {simulation && walk && !completed && <SimulationControls simulation={simulation} state={walk} pin={pin} number={pinIndex + 1} disabled={checked || location.busy || action.busy} />}
+      {simulation && walk && (!completed || startedOpen.current) && <SimulationControls simulation={simulation} state={walk} pin={pin} number={pinIndex + 1} disabled={location.busy || action.busy} />}
       <Message>{action.error || polling.error}</Message>
       {Boolean(polling.error) && <Button label="進行状況を再取得" variant="ghost" onPress={polling.refresh} />}
       {!completed && (!simulation || walk?.walking) && <Text style={styles.notice}>{simulation ? '移動中です。停止してからチェックインできます。' : '安全な場所で立ち止まって操作してください'}</Text>}

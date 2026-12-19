@@ -11,7 +11,8 @@
 
 ## 採点の取得
 
-- 画面表示時に `getScore(game.id)` を1回だけ呼ぶ。ポーリング・タイマー・GPS購読は持たない。
+- 採点は `repository.getScore(game.id, { trails })` で取得する。`trails` は `walkedPath` と各 `teammateTrails[].trail` のうち2点以上のもの（自分 → メンバーの順）。1本もなければ2つ目の引数を省略する（実位置情報では辺のなぞり度を出さない）。
+- 画面表示時に1回だけ呼ぶ。ポーリング・タイマー・GPS購読は持たない。
 - 取得中・失敗・成功の3状態を持つ。失敗時は「採点を再取得」で同じ呼び出しを1回やり直す。自動リトライはしない。
 - 画面離脱後に届いた応答は反映しない。
 
@@ -34,6 +35,7 @@
          1. 「形」: `{shape.points} / {scoringConfig.shapeMaxPoints} 点`
          2. 子「角度の正確さ」: `{shape.angleAccuracy}%`
          3. 子「辺の正確さ」: `{shape.sideAccuracy}%`
+         3a. 子「辺のなぞり度」: `{shape.traceAccuracy}%`。`shape.traceAccuracy` が null のときは表示しない。
          4. 「距離」: `{distance.points} / {scoringConfig.distanceMaxPoints} 点`
          5. 子「到達地点の周長」: `formatKm(distance.perimeterMeters)`
          6. 子「目標距離」: `formatKm(distance.targetMeters)`

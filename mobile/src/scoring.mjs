@@ -63,8 +63,38 @@ function compareShape(angles, sides, spec, start, reverse, config) {
   return [clamp(100 - angleDiffSum / n * config.anglePenaltyPerDeg), clamp(100 - (maxRatio / minRatio - 1) * config.sidePenaltyPerRatio)];
 }
 
+// Distance (m) from a check point to the segment a-b, on a plane centred at the check point.
+function segmentDistance(point, a, b) {
+  const cosLat = Math.cos(toRadians(point.latitude));
+  const x = coordinate => toRadians(coordinate.longitude - point.longitude) * cosLat * EARTH_RADIUS_METERS;
+  const y = coordinate => toRadians(coordinate.latitude - point.latitude) * EARTH_RADIUS_METERS;
+  const ax = x(a), ay = y(a), dx = x(b) - ax, dy = y(b) - ay;
+  const lengthSquared = dx * dx + dy * dy;
+  const t = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / lengthSquared));
+  return Math.hypot(ax + t * dx, ay + t * dy);
+}
+
+// How much of each straight side the team's trails passed over (0-100 per side).
+// Preview-only for now (docs/spec/services/scoring.md 8章). Returns null when trails are not given.
+export function traceEdges(points, trails, config = scoringConfig) {
+  if (!Array.isArray(trails)) return null;
+  const segments = trails.filter(trail => Array.isArray(trail) && trail.length > 0 && trail.every(isCoordinate))
+    .flatMap(trail => trail.length === 1 ? [[trail[0], trail[0]]] : trail.slice(1).map((point, index) => [trail[index], point]));
+  return points.map((start, index) => {
+    const end = points[(index + 1) % points.length];
+    const count = Math.max(1, Math.ceil(distanceMeters(start, end) / config.traceSampleMeters));
+    let covered = 0;
+    for (let k = 0; k < count; k++) {
+      const t = (k + 0.5) / count;
+      const check = { latitude: start.latitude + (end.latitude - start.latitude) * t, longitude: start.longitude + (end.longitude - start.longitude) * t };
+      if (segments.some(([a, b]) => segmentDistance(check, a, b) <= config.traceToleranceMeters)) covered++;
+    }
+    return covered / count * 100;
+  });
+}
+
 // points: actual arrival positions in connection order. Returns the Score breakdown without gameId/logicVersion.
-export function scoreShape({ shape, points, targetMeters }, config = scoringConfig) {
+export function scoreShape({ shape, points, targetMeters, trails }, config = scoringConfig) {
   const spec = Object.hasOwn(shapeSpecs, shape) ? shapeSpecs[shape] : null;
   if (!spec) throw new Error(scoringErrors.unknownShape);
   if (!Array.isArray(points) || points.length !== spec.angles.length) throw new Error(scoringErrors.pointCount);
@@ -73,13 +103,15 @@ export function scoreShape({ shape, points, targetMeters }, config = scoringConf
   const sides = sideLengths(points);
   if (sides.some(side => side < config.minSideLengthMeters)) throw new Error(scoringErrors.degenerateShape);
   const angles = interiorAngles(points);
+  const edgeTraces = traceEdges(points, trails, config);
+  const trace = edgeTraces === null ? null : edgeTraces.reduce((sum, value) => sum + value, 0) / edgeTraces.length;
 
   // Try every start vertex in both directions; keep the first best shape accuracy (ties keep the earlier one).
   let best = null;
   for (let start = 0; start < points.length; start++) {
     for (const reverse of [false, true]) {
       const [angleAccuracy, sideAccuracy] = compareShape(angles, sides, spec, start, reverse, config);
-      const accuracy = (angleAccuracy + sideAccuracy) / 2;
+      const accuracy = trace === null ? (angleAccuracy + sideAccuracy) / 2 : (angleAccuracy + sideAccuracy + trace) / 3;
       if (!best || accuracy > best.accuracy) best = { angleAccuracy, sideAccuracy, accuracy };
     }
   }
@@ -92,6 +124,7 @@ export function scoreShape({ shape, points, targetMeters }, config = scoringConf
     shape: {
       points: round1(shapePoints), accuracy: round1(best.accuracy),
       angleAccuracy: round1(best.angleAccuracy), sideAccuracy: round1(best.sideAccuracy),
+      traceAccuracy: trace === null ? null : round1(trace), edgeTraces: edgeTraces === null ? null : edgeTraces.map(round1),
       anglesDeg: angles.map(round1), sideLengthsMeters: sides.map(round1),
     },
     distance: {
