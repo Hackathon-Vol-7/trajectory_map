@@ -53,7 +53,11 @@ export const mapConfig = Object.freeze({
   routeUrl: 'https://routing.openstreetmap.de/routed-foot/route/v1/foot/',
   routeTimeoutMs: 15000, requestIntervalMs: 1100,
   initialSnapMeters: 100, subsequentSnapMeters: 5,
+  controls: Object.freeze({ size: 44, gap: 12, attributionHeight: 38 }),
 });
+
+// Initial pin placement tries these variants of the ideal shape and keeps the best-scoring one after road snapping.
+export const placementConfig = Object.freeze({ scales: Object.freeze([1, 1.1]), rotationsDeg: Object.freeze([0, -10, 10, -20, 20]) });
 
 // Port of api/internal/scoring DefaultConfig (docs/spec/services/scoring.md 4章). Provisional values.
 export const scoringConfig = Object.freeze({

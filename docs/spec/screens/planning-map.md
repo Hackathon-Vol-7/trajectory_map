@@ -20,6 +20,11 @@
 `locationService.snapToRoads` がある場合（プレビューの模擬散歩サービス）、ピンを自動で道路上に置く（`../services/walking-route.md`）。
 
 - 画面表示時に初期ピンを道路に合わせる。結果は元に戻す履歴に積まない。
+- 画面表示時の初期配置は、図形の候補から最もよい配置を選ぶ（`locationService.snapCandidates` がある場合）。ピン数がお題の `pinCount` と一致し、お題の `shape` が採点対象のときに限る。それ以外、または `snapCandidates` がないときは `snapToRoads` で合わせる。
+  - 候補: `placementCandidates(pins, placementConfig)`（`challenges.mjs`）。ピンの重心（緯度・経度の単純平均）を中心に、`placementConfig.scales`（`[1, 1.1]`）の各倍率と `placementConfig.rotationsDeg`（`[0, -10, 10, -20, 20]`、反時計回りが正）の各角度で変換した配列を、倍率→角度の順に並べる（先頭は元の配置）。変換は経度に `cos(重心の緯度)` を掛けた平面座標で行う。ピンID・担当は変えない。
+  - 全候補を1回の照会で道路に合わせる（`snapCandidates`、`../services/walking-route.md`）。
+  - 選択: `choosePlacement(snappedCandidates, challenge)`（`challenges.mjs`）。各候補を `scoreShape({ shape: challenge.shape, points, targetMeters: challenge.targetMeters })` で採点し、`total` が最大の候補を返す。同点は先の候補。
+- ピンがお題の数そろっているときの本文は「ピンは自動で道路上に置かれます。」（ピンが足りないとき・ピンを選択中の文言は従来どおり）。
 - ピンの追加・移動（タップ・ドラッグ）・削除の後、変更後の全ピンを道路に合わせる。変更前の配列を履歴に積み、道路に合わせた結果で現在の配列を置き換える（元に戻すと1つ前の道路上の配置に戻る）。並べ替え・担当の変更・元に戻すでは照会しない。
 - 照会中は本文の下に「ピンを道路に合わせています…」（`textStyles.body`）を表示し、地図の編集・元に戻す・「地点を編集」・「計画を確認する →」を無効にする。
 - 失敗時はピンを変更前（道路に合わせる前）の位置のまま残し、`Message` でmessageを、その下にghostボタン「道路に合わせる」を表示する。押すと現在の全ピンでやり直す。失敗中も編集はできる。

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { arrivalState, assigneeLabel, distanceMeters, nameError, normalizeCode, pathMeters, perimeterMeters, planError, validCode } from '../src/domain.mjs';
+import { arrivalState, assigneeLabel, distanceMeters, nameError, nextPinFor, normalizeCode, pathMeters, perimeterMeters, planError, validCode } from '../src/domain.mjs';
 import { demoChallenge, rules } from '../src/config.mjs';
 
 const point = { latitude: 35, longitude: 139 };
@@ -68,4 +68,12 @@ test('assignee label is あなた for self, the member name, or 未定', () => {
   assert.equal(assigneeLabel({ assigneeId: null }, members, 'me'), '未定');
   assert.equal(assigneeLabel({}, members, 'me'), '未定');
   assert.equal(assigneeLabel({ assigneeId: 'gone' }, members, 'me'), '未定');
+});
+
+test('nextPinFor prefers the user\'s own unchecked pin, then any unchecked pin, else null', () => {
+  const pins = ['a', 'b', 'c', 'd'].map((id, index) => ({ id, latitude: 35, longitude: 139 + index * 0.001, assigneeId: ['yui', 'me', null, 'me'][index] }));
+  assert.equal(nextPinFor({ pins, checkedPinIds: [] }, 'me').id, 'b');
+  assert.equal(nextPinFor({ pins, checkedPinIds: ['b'] }, 'me').id, 'd');
+  assert.equal(nextPinFor({ pins, checkedPinIds: ['b', 'd'] }, 'me').id, 'a', 'falls back to the first unchecked pin');
+  assert.equal(nextPinFor({ pins, checkedPinIds: ['a', 'b', 'c', 'd'] }, 'me'), null);
 });

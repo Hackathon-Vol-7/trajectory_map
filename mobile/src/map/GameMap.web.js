@@ -12,7 +12,9 @@ const attributionStyle = { color: '#31566A', fontSize: 10 };
 const noTeammates = [];
 
 export default function GameMap({ pins, checkedPinIds = [], selectedPinId, onSelectPin, onMapPress, onMovePin,
-  region, position, walkingPath = [], walkedPath = [], teammates = noTeammates, centerRequest = 0, editable, bottomPadding = 280 }) {
+  region, position, walkingPath = [], walkedPath = [], teammates = noTeammates, centerRequest = 0, editable, bottomPadding = 280, reserveLocate = false }) {
+  const { size, gap, attributionHeight } = mapConfig.controls;
+  const cameraBottom = bottomPadding + attributionHeight + gap + (reserveLocate ? size + gap : 0);
   const container = useRef(null), map = useRef(null), tiles = useRef(null), layers = useRef(null);
   const latest = useRef(null);
   latest.current = { pins, region, position, editable, onMapPress, onSelectPin, onMovePin };
@@ -96,13 +98,15 @@ export default function GameMap({ pins, checkedPinIds = [], selectedPinId, onSel
     L.circleMarker(latLng(position), { radius: 8, color: 'white', weight: 3, fillColor: colors.blue, fillOpacity: 1, interactive: false }).addTo(group);
   }, [position]);
   return <View style={[StyleSheet.absoluteFill, { zIndex: 0, overflow: 'hidden' }]}>
-    <div ref={container} aria-label="実地図。ドラッグで移動できます。" style={{ position: 'absolute', inset: `0 0 ${bottomPadding + 38}px 0`, zIndex: 0, background: '#E8EDF4' }} />
-    <View style={[styles.camera, { bottom: bottomPadding + 85 }]}>
-      {[['＋', '拡大', () => map.current?.zoomIn()], ['−', '縮小', () => map.current?.zoomOut()], ['全体', '地図全体を表示', fit]].map(([label, name, action]) =>
-        <Pressable key={name} accessibilityRole="button" accessibilityLabel={name} onPress={action} style={styles.zoom}><Text style={styles.zoomText}>{label}</Text></Pressable>)}
+    <div ref={container} aria-label="実地図。ドラッグで移動できます。" style={{ position: 'absolute', inset: `0 0 ${bottomPadding + attributionHeight}px 0`, zIndex: 0, background: '#E8EDF4' }} />
+    <View style={[styles.camera, { bottom: cameraBottom }]}>
+      {[['＋', '拡大', () => map.current?.zoomIn()], ['−', '縮小', () => map.current?.zoomOut()], ['全体', '地図全体を表示', fit]].map(([label, name, action], index) =>
+        <Pressable key={name} accessibilityRole="button" accessibilityLabel={name} onPress={action} style={[styles.zoom, { width: size, height: size }, index > 0 && styles.divider]}>
+          <Text style={[styles.zoomText, name === '地図全体を表示' && styles.fitText]}>{label}</Text>
+        </Pressable>)}
     </View>
-    {tileError && <View style={[styles.error, { bottom: bottomPadding + 42 }]}><Text style={styles.errorText}>地図を読み込めません。通信を確認してください。</Text><Pressable accessibilityRole="button" accessibilityLabel="地図を再読み込み" onPress={() => { setTileError(false); tiles.current?.redraw(); }}><Text>再読み込み</Text></Pressable></View>}
-    <View style={[styles.attribution, { bottom: bottomPadding }]}>
+    {tileError && <View style={[styles.error, { bottom: bottomPadding + attributionHeight + 4 }]}><Text style={styles.errorText}>地図を読み込めません。通信を確認してください。</Text><Pressable accessibilityRole="button" accessibilityLabel="地図を再読み込み" onPress={() => { setTileError(false); tiles.current?.redraw(); }}><Text>再読み込み</Text></Pressable></View>}
+    <View style={[styles.attribution, { bottom: bottomPadding, height: attributionHeight }]}>
       <a style={attributionStyle} href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
       <a style={attributionStyle} href="https://routing.openstreetmap.de/about.html" target="_blank" rel="noreferrer">経路: FOSSGIS / OSRM</a>
       <a style={attributionStyle} href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noreferrer">地図を修正</a>
@@ -110,9 +114,9 @@ export default function GameMap({ pins, checkedPinIds = [], selectedPinId, onSel
   </View>;
 }
 const styles = StyleSheet.create({
-  camera: { position: 'absolute', right: 18, gap: 4 },
-  zoom: { width: 44, height: 44, backgroundColor: 'white', borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  zoomText: { fontSize: 18, color: colors.ink },
-  attribution: { position: 'absolute', left: 0, right: 0, minHeight: 38, padding: 4, backgroundColor: '#FFFFFFEE', flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center', justifyContent: 'center' },
+  camera: { position: 'absolute', right: 18, backgroundColor: 'white', borderRadius: 12, overflow: 'hidden', boxShadow: '0 1px 4px #0003' },
+  zoom: { alignItems: 'center', justifyContent: 'center' }, divider: { borderTopWidth: 1, borderTopColor: colors.line },
+  zoomText: { fontSize: 18, color: colors.ink }, fitText: { fontSize: 13, fontWeight: '700' },
+  attribution: { position: 'absolute', left: 0, right: 0, paddingHorizontal: 8, backgroundColor: '#FFFFFFEE', flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center', justifyContent: 'center' },
   error: { position: 'absolute', left: 8, right: 8, backgroundColor: 'white', padding: 8, borderRadius: 8, gap: 4 }, errorText: { fontSize: 12, color: colors.ink },
 });

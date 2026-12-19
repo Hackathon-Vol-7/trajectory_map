@@ -162,3 +162,14 @@ test('teammate failures stay per member, retry resumes and stop discards late re
   assert.deepEqual(f.service.getSnapshot().teammates, [], 'dispose clears teammates');
   off();
 });
+
+test('snapCandidates snaps every candidate with one request and splits the waypoints back', async () => {
+  const requests = [];
+  const road = point => ({ latitude: point.latitude + 0.0001, longitude: point.longitude });
+  const { service } = fixture({ async route(points) { requests.push(points); return { path: points, waypoints: points.map(road) }; } });
+  const first = teamPins.slice(0, 3), second = teamPins.slice(2, 5);
+  const snapped = await service.snapCandidates([first, second]);
+  assert.equal(requests.length, 1);
+  assert.deepEqual(requests[0], [...first, ...second]);
+  assert.deepEqual(snapped, [first.map(pin => ({ ...pin, ...road(pin) })), second.map(pin => ({ ...pin, ...road(pin) }))]);
+});

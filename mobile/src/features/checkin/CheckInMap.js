@@ -6,7 +6,7 @@ import LocationPermissionSheet from '../../components/LocationPermissionSheet';
 import MapLayout from '../../map/MapLayout';
 import { useLocation } from '../../services/useLocation';
 import { useAsyncAction, useBack, usePolling } from '../../hooks';
-import { arrivalState, assigneeLabel, distanceMeters } from '../../domain.mjs';
+import { arrivalState, assigneeLabel, distanceMeters, nextPinFor } from '../../domain.mjs';
 import Avatar from '../../components/Avatar';
 import { rules } from '../../config.mjs';
 import { colors } from '../../theme';
@@ -20,7 +20,7 @@ export default function CheckInMap({ initialGame, team, user, repository, locati
     return () => { unsubscribe(); simulation.stop(); };
   }, [simulation]);
   const [game, setGame] = useState(initialGame);
-  const [selected, setSelected] = useState(() => initialGame.pins.find(pin => !initialGame.checkedPinIds.includes(pin.id))?.id ?? initialGame.pins[0].id);
+  const [selected, setSelected] = useState(() => (nextPinFor(initialGame, user.id) ?? initialGame.pins[0]).id);
   const [sheet, setSheet] = useState(explainLocation ? 'location' : null);
   const [now, setNow] = useState(Date.now());
   const [centerRequest, setCenterRequest] = useState(0);
@@ -55,6 +55,16 @@ export default function CheckInMap({ initialGame, team, user, repository, locati
   useEffect(() => {
     if (completed && !notified.current) { notified.current = true; action.run(() => onComplete(game)); }
   }, [completed, game, onComplete, action.run]);
+  // When someone else checks in the selected pin, move on to the user's next pin.
+  // Only a transition to checked moves the selection; a checked pin the user picks stays selected.
+  const previousChecked = useRef(game.checkedPinIds);
+  useEffect(() => {
+    const before = previousChecked.current;
+    previousChecked.current = game.checkedPinIds;
+    if (before.includes(selected) || !game.checkedPinIds.includes(selected)) return;
+    const nextPin = nextPinFor(game, user.id);
+    if (nextPin) setSelected(nextPin.id);
+  }, [game, selected, user.id]);
   const pin = game.pins.find(item => item.id === selected) ?? game.pins[0];
   const pinIndex = game.pins.findIndex(item => item.id === pin.id);
   const checked = game.checkedPinIds.includes(pin.id);
@@ -68,7 +78,7 @@ export default function CheckInMap({ initialGame, team, user, repository, locati
     const next = await action.run(() => repository.checkIn({ gameId: game.id, userId: user.id, pinId: pin.id, position: location.position }));
     if (next) {
       setGame(next);
-      const nextPin = next.pins.find(item => !next.checkedPinIds.includes(item.id));
+      const nextPin = nextPinFor(next, user.id);
       if (nextPin) setSelected(nextPin.id);
     }
   }

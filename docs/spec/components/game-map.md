@@ -10,6 +10,10 @@
 - ネイティブはreact-native-maps。WebはLeafletとOpenStreetMap標準タイルを使用する。利用条件と帰属表示は `../services/walking-route.md` に従う。
 - 地図と同じピン情報にアクセスできる地点一覧を画面側に設ける。
 - `MapLayout`（地図・浮動ヘッダー・下部パネルの共通配置）は `onLocate` が未指定のとき「現在地を表示」ボタンを描画しない。
+- 地図右側の操作ボタンは右端から18の1列に並べ、互いと帰属表示に重ねない。寸法は `mapConfig.controls`（`size` 44、`gap` 12、`attributionHeight` 38）に集約する。
+  - 「現在地を表示」（`MapLayout`）: 下端を、パネル上端から Webは `attributionHeight + gap`、ネイティブは `gap` の位置に置く。
+  - Webの拡大・縮小・全体（`GameMap.web`）: 白背景・角丸12の1枚のカードに縦に3つ（各44×44、間に1pxの `colors.line` の区切り）。カードの下端は、現在地ボタンがある画面（`reserveLocate` が真）ではその上端から `gap` 上、ない画面では帰属表示の上端から `gap` 上。「全体」の文字は13px。
+  - 帰属表示は高さ `attributionHeight` の帯で、ボタンに隠れない。
 
 自己レビュー: 94/100。編集イベント、表示状態、中心移動、Webの制約を定義。
 

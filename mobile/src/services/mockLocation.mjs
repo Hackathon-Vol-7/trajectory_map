@@ -133,6 +133,15 @@ export function createMockLocationService({ now = Date.now, schedule = setInterv
       const result = await router.route([...pins, pins[0]]);
       return pins.map((pin, index) => ({ ...pin, latitude: result.waypoints[index].latitude, longitude: result.waypoints[index].longitude }));
     },
+    // Snap several candidate layouts with one request: points are concatenated in order and split back.
+    async snapCandidates(candidates) {
+      const result = await router.route(candidates.flat());
+      let offset = 0;
+      return candidates.map(pins => pins.map(pin => {
+        const road = result.waypoints[offset++];
+        return { ...pin, latitude: road.latitude, longitude: road.longitude };
+      }));
+    },
     async walkTo(next) {
       if (!isCoordinate(next)) { error = '移動先の座標が不正です。'; notify(); return; }
       if (!watchers.size || loading || walking) return;

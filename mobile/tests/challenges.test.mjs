@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildChallenge, formatDistanceOption, formatPeriod, pinCountOf, unitVertices } from '../src/challenges.mjs';
-import { challengeCatalog, challengeConfig } from '../src/config.mjs';
+import { buildChallenge, choosePlacement, formatDistanceOption, placementCandidates, formatPeriod, pinCountOf, unitVertices } from '../src/challenges.mjs';
+import { challengeCatalog, challengeConfig, placementConfig } from '../src/config.mjs';
 import { perimeterMeters, planError } from '../src/domain.mjs';
 import { scoreShape, shapeSpecs } from '../src/scoring.mjs';
 
@@ -51,4 +51,32 @@ test('period and distance labels', () => {
   assert.equal(formatPeriod({ startsOn: '2026-12-05', endsOn: '2027-01-09' }), '12/5〜1/9');
   assert.equal(formatDistanceOption(1000), '1 km');
   assert.equal(formatDistanceOption(3000), '3 km');
+});
+
+test('placement candidates scale and rotate about the centroid, original first', () => {
+  const challenge = buildChallenge(challengeCatalog.find(entry => entry.shape === 'square'), 1000);
+  const pins = challenge.initialPins.map((pin, index) => ({ ...pin, assigneeId: index === 0 ? 'me' : null }));
+  const candidates = placementCandidates(pins, placementConfig);
+  assert.equal(candidates.length, placementConfig.scales.length * placementConfig.rotationsDeg.length);
+  candidates[0].forEach((pin, index) => {
+    assert.ok(Math.abs(pin.latitude - pins[index].latitude) < 1e-12 && Math.abs(pin.longitude - pins[index].longitude) < 1e-12, 'first candidate is the original');
+  });
+  const centroid = list => [list.reduce((sum, pin) => sum + pin.latitude, 0) / list.length, list.reduce((sum, pin) => sum + pin.longitude, 0) / list.length];
+  for (const candidate of candidates) {
+    assert.deepEqual(candidate.map(pin => [pin.id, pin.assigneeId]), pins.map(pin => [pin.id, pin.assigneeId]));
+    centroid(candidate).forEach((value, axis) => assert.ok(Math.abs(value - centroid(pins)[axis]) < 1e-9, 'centroid is kept'));
+  }
+  const rotations = placementConfig.rotationsDeg.length;
+  for (let index = 0; index < rotations; index++) {
+    assert.ok(Math.abs(perimeterMeters(candidates[index]) - perimeterMeters(pins)) < 0.5, 'rotation keeps the size');
+    assert.ok(Math.abs(perimeterMeters(candidates[rotations + index]) / perimeterMeters(pins) - placementConfig.scales[1]) < 0.001, 'scale grows the perimeter');
+  }
+});
+
+test('choosePlacement keeps the best-scoring candidate and the earlier one on ties', () => {
+  const challenge = buildChallenge(challengeCatalog.find(entry => entry.shape === 'triangle'), 1000);
+  const ideal = challenge.initialPins;
+  const squashed = ideal.map((pin, index) => index === 0 ? { ...pin, latitude: pin.latitude - 0.001 } : pin);
+  assert.equal(choosePlacement([squashed, ideal], challenge), ideal);
+  assert.equal(choosePlacement([ideal, ideal.map(pin => ({ ...pin }))], challenge), ideal, 'ties keep the first');
 });

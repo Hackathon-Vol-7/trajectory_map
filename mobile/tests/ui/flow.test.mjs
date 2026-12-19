@@ -187,12 +187,17 @@ test('create, edit, confirm, simulate walking, check in all pins and resume', as
   await app.click('計画を確定する');
   await eventually(() => app.text().includes('到達範囲外'));
   assert.equal(app.button('チェックインする').getAttribute('aria-disabled'), 'true');
-  assert.ok(app.text().includes('担当 ユイ'), 'Check-in shows the selected pin assignee');
+  assert.ok(app.text().includes('ピン2にチェックイン') && app.text().includes('担当 あなた'), 'Check-in starts on the user\'s own pin and shows its assignee');
   // ユイ is a demo teammate assigned to pin 1: she walks there on her own and checks in as herself.
   assert.ok(app.text().includes('メンバーの状況'));
+  // Watch ユイ's pin: once she checks it in, the selection moves back to the user's own pin.
+  await app.click('地点一覧');
+  await app.click('ピン1を選択');
+  await eventually(() => app.text().includes('ピン1にチェックイン') && app.text().includes('担当 ユイ'));
   await eventually(() => app.labelled('ユイの現在地'), 'Teammate marker is shown on the map');
   await eventually(() => app.text().includes('ユイ担当ピンにすべて到達') && app.text().includes('1 / 5'), `Teammate checks in pin 1: ${app.text().slice(-400)}`);
   await eventually(() => app.labelled('ピン1 到達済み'), 'Map marks pin 1 as checked');
+  await eventually(() => app.text().includes('ピン2にチェックイン'), 'Selection moves to the user\'s pin when a teammate checks in the selected one');
   assert.ok(!app.text().includes('リク'), 'Members without assigned pins do not walk');
   await app.pan();
   await app.click('地図全体を表示');
@@ -200,6 +205,11 @@ test('create, edit, confirm, simulate walking, check in all pins and resume', as
   await app.click('縮小');
   await app.click('地点一覧');
   await app.click('ピン2を選択');
+  assert.ok(!app.text().includes('経路検索時に選択した座標'), 'Simulation help starts collapsed');
+  await app.click('模擬散歩の説明を表示');
+  await eventually(() => app.text().includes('経路検索時に選択した座標を外部サービスへ送ります。'));
+  await app.click('模擬散歩の説明を閉じる');
+  await eventually(() => !app.text().includes('経路検索時に選択した座標'));
   await app.click('ピン2へ歩く');
   assert.equal(app.button('チェックインする').getAttribute('aria-disabled'), 'true');
   await eventually(() => app.button('一時停止'));

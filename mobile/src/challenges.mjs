@@ -1,7 +1,7 @@
 // Challenge geometry for the preview catalog (docs/spec/services/challenge-catalog.md).
 import { EARTH_RADIUS_METERS } from './domain.mjs';
-import { challengeConfig } from './config.mjs';
-import { shapeSpecs } from './scoring.mjs';
+import { challengeConfig, placementConfig as defaultPlacement, scoringConfig } from './config.mjs';
+import { scoreShape, shapeSpecs } from './scoring.mjs';
 
 const regularPolygon = n => Array.from({ length: n }, (_, k) => {
   const angle = (90 - 360 * k / n) * Math.PI / 180; // pin 1 at the top, clockwise
@@ -63,4 +63,27 @@ export function buildChallenge(summary, targetMeters, config = challengeConfig) 
     initialPins,
     locationName: config.areaName,
   };
+}
+
+// Variants of `pins` scaled and rotated about their centroid, scale-major; the first is the original layout.
+export function placementCandidates(pins, config = defaultPlacement) {
+  const center = { latitude: pins.reduce((sum, pin) => sum + pin.latitude, 0) / pins.length, longitude: pins.reduce((sum, pin) => sum + pin.longitude, 0) / pins.length };
+  const squash = Math.cos(center.latitude * Math.PI / 180);
+  return config.scales.flatMap(scale => config.rotationsDeg.map(degrees => {
+    const angle = degrees * Math.PI / 180, cos = Math.cos(angle), sin = Math.sin(angle);
+    return pins.map(pin => {
+      const x = (pin.longitude - center.longitude) * squash * scale, y = (pin.latitude - center.latitude) * scale;
+      return { ...pin, latitude: center.latitude + x * sin + y * cos, longitude: center.longitude + (x * cos - y * sin) / squash };
+    });
+  }));
+}
+
+// The snapped candidate with the highest total score; ties keep the earlier candidate.
+export function choosePlacement(candidates, challenge, config = scoringConfig) {
+  let best = candidates[0], bestTotal = -Infinity;
+  for (const points of candidates) {
+    const { total } = scoreShape({ shape: challenge.shape, points, targetMeters: challenge.targetMeters }, config);
+    if (total > bestTotal) { best = points; bestTotal = total; }
+  }
+  return best;
 }

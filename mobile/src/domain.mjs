@@ -65,3 +65,9 @@ export function arrivalState(pin, position, config, now = Date.now()) {
   if (distance > config.arrivalRadiusMeters) return result(false, '到達範囲外');
   return result(true, '到達圏内');
 }
+
+// Pin the user should head to next: their own unchecked pin first, then any unchecked pin, else null.
+export function nextPinFor(game, userId) {
+  const open = game.pins.filter(pin => !game.checkedPinIds.includes(pin.id));
+  return open.find(pin => pin.assigneeId === userId) ?? open[0] ?? null;
+}
