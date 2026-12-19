@@ -97,7 +97,8 @@ test('teammates walk their own pins in pin order and check in as themselves', as
   const initial = f.service.getSnapshot().teammates;
   assert.deepEqual(initial.map(item => item.name), ['ユイ'], 'only members with unchecked assigned pins walk; riku\'s pin 3 is already checked');
   assert.equal(initial[0].status, 'loading');
-  assert.equal(initial[0].position.latitude, teamPins[0].latitude - simulationConfig.startOffset);
+  const meeting = await f.service.getPosition();
+  assert.deepEqual([initial[0].position.latitude, initial[0].position.longitude], [meeting.latitude, meeting.longitude], 'teammates leave from the user\'s start (meeting point)');
   await walkUntil(f, () => f.service.getSnapshot().teammates[0].status === 'done');
   assert.deepEqual(calls.map(call => [call.userId, call.pinId]), [['yui', 'star-1'], ['yui', 'star-2']]);
   for (const call of calls) {

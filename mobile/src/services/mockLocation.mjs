@@ -33,8 +33,9 @@ function legStart(result, from, target, onRoad) {
 const southWestOf = point => ({ latitude: point.latitude - simulationConfig.startOffset, longitude: point.longitude - simulationConfig.startOffset });
 
 export function createMockLocationService({ now = Date.now, schedule = setInterval, cancel = clearInterval, router = createWalkingRouter() } = {}) {
-  const first = demoChallenge.initialPins[0];
-  let coordinate = southWestOf(first);
+  // The user's start doubles as the meeting point every demo teammate leaves from.
+  const meetingPoint = southWestOf(demoChallenge.initialPins[0]);
+  let coordinate = { ...meetingPoint };
   let timer = null, previous = now(), speed = simulationConfig.initialSpeed;
   let path = [], trail = [], cursor = 0, destination = null;
   let walking = false, loading = false, error = '', notice = '', onRoad = false, controller = null, generation = 0;
@@ -160,7 +161,7 @@ export function createMockLocationService({ now = Date.now, schedule = setInterv
         if (member.id === userId) continue;
         const targets = pins.filter(pin => pin.assigneeId === member.id && !isChecked(pin.id)).map(pin => ({ id: pin.id, latitude: pin.latitude, longitude: pin.longitude }));
         if (!targets.length) continue;
-        run.walkers.push({ id: member.id, name: member.name, color: member.color, targets, status: 'loading', position: southWestOf(targets[0]),
+        run.walkers.push({ id: member.id, name: member.name, color: member.color, targets, status: 'loading', position: { ...meetingPoint },
           trail: [], path: [], cursor: 0, error: '', onRoad: false });
       }
       team = run; notify();
