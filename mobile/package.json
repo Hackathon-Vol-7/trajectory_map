@@ -10,7 +10,7 @@
     "web": "expo start --web",
     "test": "npm run test:logic && npm run test:ui",
     "test:logic": "node --test tests/*.test.mjs",
-    "test:ui": "expo export --platform web --output-dir dist-web && node --test tests/ui/*.test.mjs"
+    "test:ui": "expo export --platform web --dev --output-dir dist-web && node --test tests/ui/*.test.mjs"
   },
   "dependencies": {
     "expo": "~58.1.4",

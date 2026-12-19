@@ -75,10 +75,10 @@ export default function PlanningMap({ team, user, challenge, repository, locatio
       <View style={styles.row}><Text style={[textStyles.heading, styles.grow]}>{challenge.symbol} {challenge.name}</Text><View style={styles.badge}><Text style={textStyles.purple}>{pins.length} / {challenge.pinCount} ピン</Text></View></View>
       <Text style={textStyles.body}>{selected ? `ピン${selectedNumber}の移動先を地図で選んでください。` : pins.length < challenge.pinCount ? '地図をタップしてピンを追加してください。' : 'ピンをタップすると位置を修正できます。'}</Text>
       <Card style={styles.metrics}><View style={styles.metric}><Text style={textStyles.body}>図形の周長</Text><Text style={styles.distance}>{formatKm(perimeterMeters(pins))}</Text></View><View style={styles.metric}><Text style={textStyles.body}>目標距離</Text><Text style={styles.target}>{formatKm(challenge.targetMeters)}</Text></View></Card>
-      {(hint || location.error) && <Message tone="neutral">{hint || location.error}</Message>}
+      {Boolean(hint || location.error) && <Message tone="neutral">{hint || location.error}</Message>}
       {location.busy && <Text style={textStyles.body}>現在地を取得しています…</Text>}
       <Button variant="ghost" label="地点を編集" onPress={() => setSheet('pins')} style={styles.editButton} />
-      {validation && pins.length === challenge.pinCount && <Message>{validation}</Message>}
+      {Boolean(validation) && pins.length === challenge.pinCount && <Message>{validation}</Message>}
       <Button label="計画を確認する →" onPress={() => { action.setError(''); setSheet('confirm'); }} disabled={Boolean(validation)} />
     </MapLayout>
     <PlanConfirmationSheet visible={sheet === 'confirm'} challenge={challenge} pins={pins} members={team.members} userId={user.id} busy={action.busy} error={action.error} onClose={() => setSheet(null)} onConfirm={confirm} />

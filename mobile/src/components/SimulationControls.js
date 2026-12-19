@@ -12,7 +12,7 @@ export default function SimulationControls({ simulation, state, pin, number, dis
     <Text style={styles.hint}>経路検索時に選択した座標を外部サービスへ送ります。</Text>
     <Text accessibilityRole="link" onPress={() => Linking.openURL('https://routing.openstreetmap.de/about.html')} style={styles.hint}>経路: FOSSGIS / OSRM・© OpenStreetMap contributors</Text>
     <Text accessibilityRole="link" onPress={() => Linking.openURL('https://www.openstreetmap.org/fixthemap')} style={styles.hint}>地図を修正</Text>
-    {state.notice && <Text style={styles.hint}>{state.notice}</Text>}
+    {Boolean(state.notice) && <Text style={styles.hint}>{state.notice}</Text>}
     {state.loading && <Text style={styles.hint}>経路を取得中…</Text>}
     <Message>{state.error}</Message>
     <Button label={state.loading ? '経路取得をキャンセル' : state.walking ? '一時停止' : `ピン${number}へ歩く`} variant="secondary"

@@ -14,7 +14,7 @@ const paths = {
 };
 
 export default function Icon({ name, size = 24, color = colors.ink }) {
-  return <Svg width={size} height={size} viewBox="0 0 24 24" accessible={false}>
+  return <Svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
     <Path d={paths[name] ?? paths.plus} stroke={color} strokeWidth={2.2} fill="none" strokeLinecap="round" strokeLinejoin="round" />
     {name === 'target' && <><Circle cx="12" cy="12" r="7" stroke={color} strokeWidth="2" fill="none" /><Circle cx="12" cy="12" r="2.7" fill={color} /></>}
   </Svg>;

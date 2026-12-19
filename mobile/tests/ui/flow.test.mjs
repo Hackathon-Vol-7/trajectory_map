@@ -32,6 +32,8 @@ async function launch(t) {
   const intervals = new Map();
   const console = new VirtualConsole();
   console.on('jsdomError', error => errors.push(error.message));
+  // The UI test runs a development build, so React/React Native Web warnings surface here and fail the test.
+  console.on('error', (...args) => errors.push(args.map(String).join(' ')));
   const dom = new JSDOM(html, {
     url: 'http://localhost/', runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: console,
     beforeParse(window) {
