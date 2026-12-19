@@ -178,7 +178,7 @@ test('create, edit, confirm, simulate walking, check in all pins and resume', as
   await app.click('ピン1の担当 ユイ');
   await eventually(() => assigneeOf(1).startsWith('ユイ') && !app.button('ピン1の担当 ユイ'), 'Choosing closes the row');
   await app.click('ピン2の担当を変更');
-  await app.click('ピン2の担当 すなお');
+  await app.click('ピン2の担当 あなた');
   await eventually(() => assigneeOf(2).startsWith('あなた'));
   await app.click('ピン5を削除');
   await eventually(() => !app.text().includes(snappingText), 'Snap after deleting must finish');

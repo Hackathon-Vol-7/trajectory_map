@@ -14,7 +14,7 @@ export const rules = Object.freeze({
   undoLimit: 30,
 });
 
-export const demoUser = { id: 'preview-user', name: 'すなお', color: 'mint' };
+export const demoUser = { id: 'preview-user', name: 'あなた', color: 'mint' };
 export const demoChallenge = {
   id: 'preview-star',
   name: '星を描こう',
