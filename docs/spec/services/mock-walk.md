@@ -9,7 +9,7 @@
 - Web地図は背景ドラッグで移動、＋/−で拡縮、「全体」で初期表示へ復帰。操作はカメラのみ変更し、ピンや現在地は変更しない。青丸移動によるカメラ追従はしない。「現在地を表示」で再センタリングできる。
 - お手本を紫破線、徒歩経路を青、歩行済み軌跡を緑で表示する。
 - 画面離脱・バックグラウンド・完成で測位購読を解除し歩行停止。停止中も購読中は時刻の新しい測位を通知する。購読がなければタイマーは残さない。
-- サービスはgetPermission/requestPermission/getPosition/watchPositionを満たし、getSnapshot/subscribe/walkTo/stop/cycleSpeed/disposeを提供する。テスト用に時計とタイマーを注入可能。座標不正は拒否する。
+- サービスはgetPermission/requestPermission/getPosition/watchPositionを満たし、getSnapshot/subscribe/walkTo/stop/cycleSpeed/disposeと、計画用の `validatePlan`・`snapToRoads`（`walking-route.md`）を提供する。テスト用に時計とタイマーを注入可能。座標不正は拒否する。
 
 ## 検証
 

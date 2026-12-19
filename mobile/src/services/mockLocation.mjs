@@ -51,6 +51,12 @@ export function createMockLocationService({ now = Date.now, schedule = setInterv
       const result = await router.route([...pins, pins[0]]);
       assertReachable(pins, result.waypoints);
     },
+    // Move each pin onto the nearest walkable road with one closed-loop route request (waypoints are road-snapped inputs).
+    async snapToRoads(pins) {
+      if (pins.length < 2) return pins.map(pin => ({ ...pin }));
+      const result = await router.route([...pins, pins[0]]);
+      return pins.map((pin, index) => ({ ...pin, latitude: result.waypoints[index].latitude, longitude: result.waypoints[index].longitude }));
+    },
     async walkTo(next) {
       if (!isCoordinate(next)) { error = '移動先の座標が不正です。'; notify(); return; }
       if (!watchers.size || loading || walking) return;

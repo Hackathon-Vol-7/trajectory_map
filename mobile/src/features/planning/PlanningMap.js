@@ -21,6 +21,9 @@ export default function PlanningMap({ team, user, challenge, repository, locatio
   const [centerRequest, setCenterRequest] = useState(0);
   const pendingCenter = useRef(false);
   const pinSequence = useRef(0);
+  const [snapping, setSnapping] = useState(false);
+  const [snapError, setSnapError] = useState('');
+  const snapGeneration = useRef(0);
   const action = useAsyncAction();
   const location = useLocation(locationService, locating);
   const back = useCallback(() => { if (!action.busy) setSheet(current => current ? null : 'discard'); }, [action.busy]);
@@ -30,15 +33,31 @@ export default function PlanningMap({ team, user, challenge, repository, locatio
       pendingCenter.current = false; setCenterRequest(value => value + 1);
     }
   }, [location.position]);
-  function change(next) {
+  // Put pins on the nearest walkable roads (docs/spec/screens/planning-map.md). Stale responses are ignored.
+  function snap(list) {
+    if (typeof locationService.snapToRoads !== 'function' || list.length < 2) return;
+    const current = ++snapGeneration.current;
+    setSnapping(true); setSnapError('');
+    locationService.snapToRoads(list)
+      .then(next => { if (snapGeneration.current === current) setPins(next); })
+      .catch(error => { if (snapGeneration.current === current) setSnapError(error instanceof Error ? error.message : '道路の位置を取得できませんでした。'); })
+      .finally(() => { if (snapGeneration.current === current) setSnapping(false); });
+  }
+  useEffect(() => {
+    snap(pins);
+    return () => { snapGeneration.current += 1; };
+    // Initial snap only; later snaps follow each edit.
+  }, []);
+  function change(next, snapAfter = false) {
     setHistory(previous => [...previous, pins].slice(-rules.undoLimit));
     setPins(next); setHint('');
+    if (snapAfter) snap(next);
   }
-  function move(id, coordinate) { change(pins.map(pin => pin.id === id ? { ...pin, ...coordinate } : pin)); setSelected(null); }
+  function move(id, coordinate) { change(pins.map(pin => pin.id === id ? { ...pin, ...coordinate } : pin), true); setSelected(null); }
   function tap(coordinate) {
     if (selected) { move(selected, coordinate); return; }
     if (pins.length >= challenge.pinCount) { setHint('位置を変えるピンを選んでから、地図をタップしてください。'); return; }
-    change([...pins, { id: `pin-${Date.now()}-${++pinSequence.current}`, ...coordinate, assigneeId: null }]);
+    change([...pins, { id: `pin-${Date.now()}-${++pinSequence.current}`, ...coordinate, assigneeId: null }], true);
   }
   function undo() {
     if (!history.length) return;
@@ -69,17 +88,19 @@ export default function PlanningMap({ team, user, challenge, repository, locatio
   const selectedNumber = pins.findIndex(pin => pin.id === selected) + 1;
   return <>
     <MapLayout title="ピンを配置" onBack={back} onLocate={locate}
-      right={<IconButton name="undo" label="元に戻す" onPress={undo} disabled={!history.length || action.busy} />}
+      right={<IconButton name="undo" label="元に戻す" onPress={undo} disabled={!history.length || action.busy || snapping} />}
       mapProps={{ pins, selectedPinId: selected, onSelectPin: id => setSelected(value => value === id ? null : id), onMapPress: tap, onMovePin: move,
-        region: challenge.initialRegion, position: location.position, centerRequest, editable: !action.busy }}>
+        region: challenge.initialRegion, position: location.position, centerRequest, editable: !action.busy && !snapping }}>
       <View style={styles.row}><Text style={[textStyles.heading, styles.grow]}>{challenge.symbol} {challenge.name}</Text><View style={styles.badge}><Text style={textStyles.purple}>{pins.length} / {challenge.pinCount} ピン</Text></View></View>
       <Text style={textStyles.body}>{selected ? `ピン${selectedNumber}の移動先を地図で選んでください。` : pins.length < challenge.pinCount ? '地図をタップしてピンを追加してください。' : 'ピンをタップすると位置を修正できます。'}</Text>
       <Card style={styles.metrics}><View style={styles.metric}><Text style={textStyles.body}>図形の周長</Text><Text style={styles.distance}>{formatKm(perimeterMeters(pins))}</Text></View><View style={styles.metric}><Text style={textStyles.body}>目標距離</Text><Text style={styles.target}>{formatKm(challenge.targetMeters)}</Text></View></Card>
+      {snapping && <Text style={textStyles.body}>ピンを道路に合わせています…</Text>}
+      {Boolean(snapError) && <><Message>{snapError}</Message><Button variant="ghost" label="道路に合わせる" onPress={() => snap(pins)} style={styles.editButton} /></>}
       {Boolean(hint || location.error) && <Message tone="neutral">{hint || location.error}</Message>}
       {location.busy && <Text style={textStyles.body}>現在地を取得しています…</Text>}
-      <Button variant="ghost" label="地点を編集" onPress={() => setSheet('pins')} style={styles.editButton} />
+      <Button variant="ghost" label="地点を編集" onPress={() => setSheet('pins')} disabled={snapping} style={styles.editButton} />
       {Boolean(validation) && pins.length === challenge.pinCount && <Message>{validation}</Message>}
-      <Button label="計画を確認する →" onPress={() => { action.setError(''); setSheet('confirm'); }} disabled={Boolean(validation)} />
+      <Button label="計画を確認する →" onPress={() => { action.setError(''); setSheet('confirm'); }} disabled={Boolean(validation) || snapping} />
     </MapLayout>
     <PlanConfirmationSheet visible={sheet === 'confirm'} challenge={challenge} pins={pins} members={team.members} userId={user.id} busy={action.busy} error={action.error} onClose={() => setSheet(null)} onConfirm={confirm} />
     <LocationPermissionSheet visible={sheet === 'location'} onClose={() => setSheet(null)} onAllow={allowLocation} busy={location.busy} error={location.error} permission={location.permission} />
@@ -91,7 +112,7 @@ export default function PlanningMap({ team, user, challenge, repository, locatio
         </Pressable>
         <IconButton name="up" label={`ピン${index + 1}を前へ`} onPress={() => reorder(index, -1)} disabled={index === 0} />
         <IconButton name="down" label={`ピン${index + 1}を後ろへ`} onPress={() => reorder(index, 1)} disabled={index === pins.length - 1} />
-        <IconButton name="trash" label={`ピン${index + 1}を削除`} onPress={() => { change(pins.filter(item => item.id !== pin.id)); setSelected(null); }} />
+        <IconButton name="trash" label={`ピン${index + 1}を削除`} onPress={() => { change(pins.filter(item => item.id !== pin.id), true); setSelected(null); }} disabled={snapping} />
       </View>
         <AssigneePicker pinNumber={index + 1} members={team.members} value={pin.assigneeId} onChange={id => assign(pin.id, id)} disabled={action.busy} />
       </View>)}

@@ -63,3 +63,21 @@ test('road endpoint outside arrival radius is rejected without moving', async ()
   assert.match(f.service.getSnapshot().error, /徒歩経路から離れ/);
   assert.equal(f.service.getSnapshot().walking, false); off();
 });
+
+test('pins snap to the road waypoints of one closed-loop request, keeping ids and other fields', async () => {
+  const requests = [];
+  const road = point => ({ latitude: point.latitude + 0.0001, longitude: point.longitude });
+  const { service } = fixture({ async route(points) { requests.push(points); return { path: points, waypoints: points.map(road) }; } });
+  const pins = demoChallenge.initialPins.slice(0, 3).map((pin, index) => ({ ...pin, assigneeId: index === 0 ? 'me' : null }));
+  const snapped = await service.snapToRoads(pins);
+  assert.equal(requests.length, 1);
+  assert.deepEqual(requests[0], [...pins, pins[0]], 'closed loop: pin 1 … pin N, pin 1');
+  assert.deepEqual(snapped, pins.map(pin => ({ ...pin, ...road(pin) })));
+  assert.deepEqual(await service.snapToRoads(pins.slice(0, 1)), pins.slice(0, 1), 'fewer than two pins are returned unchanged');
+  assert.equal(requests.length, 1, 'no request for fewer than two pins');
+});
+
+test('snap failures propagate so the planner can keep the old positions', async () => {
+  const { service } = fixture({ async route() { throw new Error('徒歩経路が見つかりません。'); } });
+  await assert.rejects(service.snapToRoads(demoChallenge.initialPins), { message: '徒歩経路が見つかりません。' });
+});

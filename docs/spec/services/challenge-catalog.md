@@ -55,7 +55,7 @@ ChallengeSummaryの配列。`drawChallenge`（`../repositories/team-game.md`）�
 5. `initialRegion` は中心を `center`、`latitudeDelta`・`longitudeDelta` をそれぞれ「ピンの緯度（経度）の最大−最小」× `regionPadding` と `minRegionDelta` の大きい方とする。
 6. 戻り値（Challenge）: `{ id: \`${summary.id}-${targetMeters}\`, name, symbol, shape, pinCount, targetMeters, initialRegion, initialPins, locationName: areaName }`。
 
-生成した初期ピンは理想の図形なので、そのまま歩けば採点はほぼ満点になる。道路から離れたピンは計画画面で移動してから確定する（`walking-route.md` の確定前検証に従う）。
+生成した初期ピンは理想の図形で、計画画面が自動で最寄りの道路上へ移す（`walking-route.md`）。道路に合わせると図形が少し崩れるため、採点は満点より下がることがある。
 
 ## 5. 検証
 

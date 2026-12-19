@@ -10,6 +10,11 @@ import { challengeCatalog, challengeConfig, demoChallenge, rules, scoringConfig,
 const effectSettleMs = 50;
 const afterClickMs = 40;
 const screenTimerDelays = [rules.pollIntervalMs, rules.arrivalClockMs, simulationConfig.tickMs];
+// The routing mock treats a 0.0002° grid as the road network: snapped pins land on grid points.
+const roadGridDegrees = 0.0002;
+const onRoad = value => Math.round(value / roadGridDegrees) * roadGridDegrees;
+const isOnRoad = value => Math.abs(onRoad(value) - value) < 1e-5;
+const snappingText = 'ピンを道路に合わせています…';
 
 const exportDir = process.env.APP_EXPORT_DIR || path.resolve('dist-web');
 const html = fs.readFileSync(path.join(exportDir, 'index.html'), 'utf8');
@@ -46,7 +51,7 @@ async function launch(t) {
         const points = url.split('/foot/')[1].split('?')[0].split(';').map(pair => pair.split(',').map(Number));
         const coordinates = [points[0]];
         for (let index = 1; index < points.length; index++) coordinates.push([points[index][0], points[index - 1][1]], points[index]);
-        return { ok: true, json: async () => ({ code: 'Ok', routes: [{ geometry: { type: 'LineString', coordinates } }], waypoints: points.map(location => ({ location })) }) };
+        return { ok: true, json: async () => ({ code: 'Ok', routes: [{ geometry: { type: 'LineString', coordinates } }], waypoints: points.map(location => ({ location: location.map(onRoad) })) }) };
       };
       const setInterval = window.setInterval.bind(window);
       const clearInterval = window.clearInterval.bind(window);
@@ -157,7 +162,11 @@ test('create, edit, confirm, simulate walking, check in all pins and resume', as
   await eventually(() => checked('1 km') === 'true');
   await app.click('この距離で計画する →');
   await eventually(() => app.text().includes('5 / 5 ピン'));
+  await eventually(() => !app.text().includes(snappingText), 'Initial road snap must finish');
   await app.click('地点を編集');
+  const shown = [...app.text().matchAll(/(\d+\.\d{5}), (\d+\.\d{5})/g)].flatMap(match => [Number(match[1]), Number(match[2])]);
+  assert.equal(shown.length, 10, `Pin sheet lists 5 coordinate pairs: ${shown}`);
+  assert.ok(shown.every(isOnRoad), `Pins are placed on roads: ${shown}`);
   const assignee = (pin, name) => app.button(`ピン${pin}の担当 ${name}`)?.getAttribute('aria-checked');
   assert.equal(assignee(1, '未定'), 'true');
   await app.click('ピン1の担当 ユイ');
@@ -165,6 +174,7 @@ test('create, edit, confirm, simulate walking, check in all pins and resume', as
   await app.click('ピン2の担当 すなお');
   await eventually(() => assignee(2, 'すなお') === 'true');
   await app.click('ピン5を削除');
+  await eventually(() => !app.text().includes(snappingText), 'Snap after deleting must finish');
   await app.click('地図に戻る');
   assert.equal(app.button('計画を確認する →').getAttribute('aria-disabled'), 'true');
   await app.click('元に戻す');
