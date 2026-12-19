@@ -39,3 +39,8 @@ export const demoTeams = [{
     { id: 'mina', name: 'ミナ', color: 'lavender', role: 'member' },
   ],
 }];
+
+export const simulationConfig = Object.freeze({
+  baseSpeed: 1.4, speeds: [20, 100, 400], initialSpeed: 100,
+  tickMs: 100, accuracy: 8, startOffset: 0.001,
+});

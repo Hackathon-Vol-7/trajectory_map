@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { BottomSheet, Button, IconButton, Message, textStyles } from '../../components/ui';
+import SimulationControls from '../../components/SimulationControls';
 import LocationPermissionSheet from '../../components/LocationPermissionSheet';
 import MapLayout from '../../map/MapLayout';
 import { useLocation } from '../../services/useLocation';
@@ -9,7 +10,14 @@ import { arrivalState, distanceMeters } from '../../domain.mjs';
 import { rules } from '../../config.mjs';
 import { colors } from '../../theme';
 
-export default function CheckInMap({ initialGame, user, repository, locationService, onBack, onComplete, explainLocation }) {
+export default function CheckInMap({ initialGame, user, repository, locationService, simulation, onBack, onComplete, explainLocation }) {
+  const [walk, setWalk] = useState(() => simulation?.getSnapshot());
+  useEffect(() => {
+    if (!simulation) return;
+    setWalk(simulation.getSnapshot());
+    const unsubscribe = simulation.subscribe(setWalk);
+    return () => { unsubscribe(); simulation.stop(); };
+  }, [simulation]);
   const [game, setGame] = useState(initialGame);
   const [selected, setSelected] = useState(() => initialGame.pins.find(pin => !initialGame.checkedPinIds.includes(pin.id))?.id ?? initialGame.pins[0].id);
   const [sheet, setSheet] = useState(explainLocation ? 'location' : null);
@@ -41,7 +49,7 @@ export default function CheckInMap({ initialGame, user, repository, locationServ
   const checked = game.checkedPinIds.includes(pin.id);
   const arrival = arrivalState(pin, location.position, rules, now);
   const permitted = location.permission?.status === 'granted';
-  const eligible = permitted && !location.error && !location.busy && arrival.eligible && !checked && !completed;
+  const eligible = !walk?.walking && permitted && !location.error && !location.busy && arrival.eligible && !checked && !completed;
   async function checkIn() {
     if (!eligible) return;
     const next = await action.run(() => repository.checkIn({ gameId: game.id, userId: user.id, pinId: pin.id, position: location.position }));
@@ -62,7 +70,7 @@ export default function CheckInMap({ initialGame, user, repository, locationServ
   return <>
     <MapLayout title="チェックイン" onBack={back} onLocate={locate}
       right={<IconButton name="menu" label="地点一覧" onPress={() => setSheet('pins')} />}
-      mapProps={{ pins: game.pins, checkedPinIds: game.checkedPinIds, selectedPinId: selected, onSelectPin: setSelected,
+      mapProps={{ pins: game.pins, checkedPinIds: game.checkedPinIds, selectedPinId: selected, onSelectPin: id => { simulation?.stop(); setSelected(id); },
         region: game.challenge.initialRegion, position: location.position, centerRequest, editable: false }}>
       <View style={styles.row}><Text style={[textStyles.heading, styles.grow]}>{completed ? 'すべての地点に到達！' : `ピン${pinIndex + 1}にチェックイン`}</Text><Text style={textStyles.purple}>{game.checkedPinIds.length} / {game.pins.length}</Text></View>
       <View style={styles.progress} accessibilityLabel={`${game.pins.length}地点中${game.checkedPinIds.length}地点に到達`}>
@@ -72,9 +80,10 @@ export default function CheckInMap({ initialGame, user, repository, locationServ
         <Text style={[styles.state, { color: eligible || checked || completed ? colors.success : colors.muted }]}>{completed ? '全地点の到達を確認しました' : stateText}</Text>
         {!completed && <Text style={styles.distance}>距離 {distance} / 精度 {accuracy}</Text>}
       </View>
+      {simulation && walk && !completed && <SimulationControls simulation={simulation} state={walk} pin={pin} number={pinIndex + 1} disabled={checked || location.busy || action.busy} />}
       <Message>{action.error || polling.error}</Message>
       {polling.error && <Button label="進行状況を再取得" variant="ghost" onPress={polling.refresh} />}
-      {!completed && <Text style={styles.notice}>安全な場所で立ち止まって操作してください</Text>}
+      {!completed && <Text style={styles.notice}>{simulation ? (walk?.walking ? '移動中です。停止してからチェックインできます。' : '青丸が現在地です。地図はドラッグで移動できます。') : '安全な場所で立ち止まって操作してください'}</Text>}
       {completed ? <Button label="結果を見る →" onPress={() => action.run(() => onComplete(game))} busy={action.busy} />
         : !permitted ? <Button label="位置情報を設定する" onPress={() => setSheet('location')} />
           : <>
@@ -89,7 +98,7 @@ export default function CheckInMap({ initialGame, user, repository, locationServ
         const done = game.checkedPinIds.includes(item.id);
         const distance = distanceMeters(item, location.position);
         return <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={`ピン${index + 1}${done ? ' 到達済み' : ''}を選択`}
-          style={styles.pinRow} onPress={() => { setSelected(item.id); setSheet(null); }}>
+          style={styles.pinRow} onPress={() => { simulation?.stop(); setSelected(item.id); setSheet(null); }}>
           <View style={[styles.pinBadge, { backgroundColor: done ? colors.success : colors.primary }]}><Text style={styles.pinNumber}>{done ? '✓' : index + 1}</Text></View>
           <Text style={[textStyles.label, styles.grow]}>ピン {index + 1}</Text><Text style={textStyles.body}>{done ? '到達済み' : distance === null ? '未到達' : `${Math.round(distance)} m`}</Text>
         </Pressable>;

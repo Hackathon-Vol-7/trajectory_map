@@ -26,6 +26,11 @@ export default function GameMap({ pins, checkedPinIds = [], selectedPinId, onSel
     onPress={event => { if (editable && event.nativeEvent.action !== 'marker-press') onMapPress?.(event.nativeEvent.coordinate); }}
     mapPadding={{ top: 80, right: 0, bottom: bottomPadding, left: 0 }}>
     {coordinates.length > 1 && <><Polyline coordinates={coordinates} strokeColor={colors.surface} strokeWidth={8} /><Polyline coordinates={coordinates} strokeColor={colors.primary} strokeWidth={4} /></>}
+    {pins.length > 2 && pins.map((pin, index) => {
+      const next = pins[(index + 1) % pins.length];
+      return checkedPinIds.includes(pin.id) && checkedPinIds.includes(next.id)
+        ? <Polyline key={`completed-${pin.id}`} coordinates={[pin, next]} strokeColor={colors.success} strokeWidth={4} /> : null;
+    })}
     {pins.map((pin, index) => {
       const checked = checkedPinIds.includes(pin.id);
       const selected = selectedPinId === pin.id;

@@ -32,6 +32,7 @@ track_mapping/
 │   │   ├── components/
 │   │   │   ├── ui.js                   # Button / IconButton / Screen / BottomSheet / Message など
 │   │   │   ├── Avatar.js
+│   │   │   ├── SimulationControls.js   # 模擬散歩の速度・歩行操作
 │   │   │   ├── Icon.js
 │   │   │   ├── LocationPermissionSheet.js
 │   │   │   └── TeamIllustration.js
@@ -47,9 +48,11 @@ track_mapping/
 │   │   │   └── mockRepository.mjs      # 端末内のモックRepository
 │   │   └── services/
 │   │       ├── location.js             # expo-location のラッパー
+│   │       ├── mockLocation.mjs       # GPS不要の模擬散歩サービス
 │   │       └── useLocation.js          # 権限・測位状態のフック
 │   └── tests/
 │       ├── domain.test.mjs             # npm run test:logic
+│       ├── mockLocation.test.mjs      # 模擬歩行と停止処理
 │       ├── repository.test.mjs         # npm run test:logic
 │       └── ui/
 │           └── flow.test.mjs           # npm run test:ui（Webエクスポートをjsdomで操作）
@@ -63,7 +66,7 @@ track_mapping/
 │       ├── providers/                  # team-map-flow
 │       ├── repositories/               # team-game
 │       ├── screens/                    # team-entry / team-create / team-join / team-room / planning-map / checkin-map
-│       ├── services/                   # location
+│       ├── services/                   # location / mock-walk
 │       └── themes/                     # mobile
 ├── output/
 │   └── pdf/

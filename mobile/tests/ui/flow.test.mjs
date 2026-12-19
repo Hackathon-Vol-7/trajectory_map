@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { JSDOM, VirtualConsole } from 'jsdom';
-import { demoChallenge, rules } from '../../src/config.mjs';
+import { demoChallenge, rules, simulationConfig } from '../../src/config.mjs';
 
 // react-native-web Pressable applies new `disabled`/`onPress` in a passive effect, so a click
 // sent right after the DOM changes can hit the previous configuration. Let effects flush first.
 const effectSettleMs = 50;
 const afterClickMs = 40;
-const screenTimerDelays = [rules.pollIntervalMs, rules.arrivalClockMs];
+const screenTimerDelays = [rules.pollIntervalMs, rules.arrivalClockMs, simulationConfig.tickMs];
 
 const exportDir = process.env.APP_EXPORT_DIR || path.resolve('dist-web');
 const html = fs.readFileSync(path.join(exportDir, 'index.html'), 'utf8');
@@ -28,12 +28,8 @@ async function eventually(check, message = 'UI condition was not met') {
 async function launch(t) {
   const errors = [];
   const watchers = new Map();
-  let watchId = 0;
-  let permission = 'prompt';
-  let location = { ...demoChallenge.initialPins[0], accuracy: 8 };
   let clipboard = '';
   const intervals = new Map();
-  const sample = () => ({ coords: { ...location, altitude: null, heading: null, speed: null, altitudeAccuracy: null }, timestamp: Date.now() });
   const console = new VirtualConsole();
   console.on('jsdomError', error => errors.push(error.message));
   const dom = new JSDOM(html, {
@@ -45,11 +41,11 @@ async function launch(t) {
       window.clearInterval = id => { intervals.delete(id); clearInterval(id); };
       window.matchMedia = () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} });
       window.ResizeObserver = function () { return { observe() {}, unobserve() {}, disconnect() {} }; };
-      Object.defineProperty(window.navigator, 'permissions', { value: { query: async () => ({ state: permission }) } });
+      Object.defineProperty(window.navigator, 'permissions', { value: { query: async () => ({ state: 'prompt' }) } });
       Object.defineProperty(window.navigator, 'clipboard', { value: { writeText: async text => { clipboard = text; }, readText: async () => clipboard } });
       Object.defineProperty(window.navigator, 'geolocation', { value: {
-        getCurrentPosition(success) { permission = 'granted'; window.setTimeout(() => success(sample()), 0); },
-        watchPosition(success) { const id = ++watchId; watchers.set(id, success); window.setTimeout(() => success(sample()), 0); return id; },
+        getCurrentPosition() { throw new Error('Real GPS must not be used in simulation'); },
+        watchPosition() { throw new Error('Real GPS watcher must not be used in simulation'); },
         clearWatch(id) { watchers.delete(id); },
       } });
     },
@@ -77,8 +73,17 @@ async function launch(t) {
   };
   await eventually(() => text().includes('誰と描く？'), errors.join('\n'));
   return { click, fill, button, text, errors, watchers,
+    async pan() {
+      const map = document.querySelector('[aria-label="地図プレビュー。地点一覧からピンを選択できます。"]');
+      const pin = button('ピン1');
+      const before = pin.style.left;
+      for (const [type, x, y] of [['mousedown', 100, 150], ['mousemove', 120, 160], ['mousemove', 160, 180], ['mouseup', 160, 180]]) {
+        map.dispatchEvent(new dom.window.MouseEvent(type, { bubbles: true, clientX: x, clientY: y, buttons: type === 'mouseup' ? 0 : 1 }));
+        await new Promise(resolve => setTimeout(resolve, 30));
+      }
+      assert.notEqual(pin.style.left, before, 'Dragging must move the map camera');
+    },
     screenTimers: () => [...intervals.values()].filter(delay => screenTimerDelays.includes(delay)),
-    move: next => { location = { ...next, accuracy: next.accuracy ?? 8 }; for (const receive of watchers.values()) receive(sample()); },
     clipboard: () => clipboard,
   };
 }
@@ -98,7 +103,7 @@ test('join preview rejects invalid codes and joins once as a member', async t =>
   assert.deepEqual(app.errors, []);
 });
 
-test('create, edit, confirm, request location, check in all pins and resume the fixed game', async t => {
+test('create, edit, confirm, simulate walking, check in all pins and resume', async t => {
   const app = await launch(t);
   await app.click('チームを作る');
   assert.equal(app.button('作成して仲間を招待する').getAttribute('aria-disabled'), 'true');
@@ -117,17 +122,18 @@ test('create, edit, confirm, request location, check in all pins and resume the 
   await app.click('ピンの配置を修正する');
   await app.click('計画を確認する →');
   await app.click('計画を確定する');
-  await eventually(() => app.text().includes('現在地を使って到達を確認'));
-  assert.equal(app.watchers.size, 0, 'Location must not be watched before permission');
-  await app.click('あとで設定する');
-  await app.click('位置情報を設定する');
-  await app.click('位置情報の許可に進む');
-  await eventually(() => app.button('チェックインする')?.getAttribute('aria-disabled') !== 'true' && app.button('チェックインする'));
-  app.move({ latitude: 0, longitude: 0 });
   await eventually(() => app.text().includes('到達範囲外'));
   assert.equal(app.button('チェックインする').getAttribute('aria-disabled'), 'true');
-  for (const pin of demoChallenge.initialPins) {
-    app.move(pin);
+  await app.pan();
+  await app.click('地図全体を表示');
+  await app.click('拡大');
+  await app.click('縮小');
+  await app.click('ピン1へ歩く');
+  assert.equal(app.button('チェックインする').getAttribute('aria-disabled'), 'true');
+  await app.click('一時停止');
+  await app.click('速度 100倍');
+  for (let index = 0; index < demoChallenge.initialPins.length; index++) {
+    await app.click(`ピン${index + 1}へ歩く`);
     await eventually(() => app.button('チェックインする')?.getAttribute('aria-disabled') !== 'true' && app.button('チェックインする'));
     await app.click('チェックインする');
   }
