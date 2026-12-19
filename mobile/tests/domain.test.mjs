@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { arrivalState, distanceMeters, nameError, normalizeCode, pathMeters, perimeterMeters, planError, validCode } from '../src/domain.mjs';
+import { arrivalState, assigneeLabel, distanceMeters, nameError, normalizeCode, pathMeters, perimeterMeters, planError, validCode } from '../src/domain.mjs';
 import { demoChallenge, rules } from '../src/config.mjs';
 
 const point = { latitude: 35, longitude: 139 };
@@ -59,4 +59,13 @@ test('arrival requires range, accuracy, freshness and a plausible timestamp', ()
   assert.equal(arrivalState(point, { ...position, timestamp: now - rules.maxPositionAgeMs - 1 }, rules, now).eligible, false);
   assert.equal(arrivalState(point, { ...position, timestamp: now + rules.allowedClockSkewMs + 1 }, rules, now).eligible, false);
   assert.equal(arrivalState(point, null, rules, now).eligible, false);
+});
+
+test('assignee label is あなた for self, the member name, or 未定', () => {
+  const members = [{ id: 'me', name: 'すなお' }, { id: 'yui', name: 'ユイ' }];
+  assert.equal(assigneeLabel({ assigneeId: 'me' }, members, 'me'), 'あなた');
+  assert.equal(assigneeLabel({ assigneeId: 'yui' }, members, 'me'), 'ユイ');
+  assert.equal(assigneeLabel({ assigneeId: null }, members, 'me'), '未定');
+  assert.equal(assigneeLabel({}, members, 'me'), '未定');
+  assert.equal(assigneeLabel({ assigneeId: 'gone' }, members, 'me'), '未定');
 });

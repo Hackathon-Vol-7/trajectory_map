@@ -19,6 +19,13 @@ export function perimeterMeters(pins) {
   return pins.reduce((sum, pin, index) => sum + distanceMeters(pin, pins[(index + 1) % pins.length]), 0);
 }
 
+// Display name of a pin's assignee: the current user is「あなた」; null, missing or departed members are「未定」.
+export function assigneeLabel(pin, members, userId) {
+  if (!pin?.assigneeId) return '未定';
+  if (pin.assigneeId === userId) return 'あなた';
+  return members.find(member => member.id === pin.assigneeId)?.name ?? '未定';
+}
+
 export function pathMeters(points) {
   if (!Array.isArray(points) || points.length < 2 || !points.every(isCoordinate)) return 0;
   return points.slice(1).reduce((sum, point, index) => sum + distanceMeters(points[index], point), 0);

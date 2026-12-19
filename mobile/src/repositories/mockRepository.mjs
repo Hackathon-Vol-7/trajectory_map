@@ -1,10 +1,10 @@
-import { challengeCatalog, demoTeams, rules as defaultRules, scoringConfig } from '../config.mjs';
+import { challengeCatalog, demoMembers as defaultDemoMembers, demoTeams, rules as defaultRules, scoringConfig } from '../config.mjs';
 import { arrivalState, nameError, normalizeCode, planError, validCode } from '../domain.mjs';
 import { scoreShape } from '../scoring.mjs';
 
 const copy = value => JSON.parse(JSON.stringify(value));
 
-export function createMockRepository({ rules = defaultRules, now = Date.now, seedTeams = demoTeams, challenges = challengeCatalog } = {}) {
+export function createMockRepository({ rules = defaultRules, now = Date.now, seedTeams = demoTeams, challenges = challengeCatalog, demoMembers = defaultDemoMembers } = {}) {
   const teams = new Map(seedTeams.map(team => [team.id, copy(team)]));
   const games = new Map();
   // Private like a server table: gameId -> Map(pinId -> arrival coordinate). Never copied into Game.
@@ -53,6 +53,14 @@ export function createMockRepository({ rules = defaultRules, now = Date.now, see
       if (!team.members.some(member => member.id === user.id)) team.members.push({ ...user, role: 'member' });
       return copy(team);
     },
+    async addDemoMember({ teamId, userId }) {
+      const team = teamById(teamId);
+      if (memberOf(team, userId).role !== 'leader') throw new Error('メンバーを追加できるのはリーダーだけです。');
+      const next = demoMembers.find(sample => !team.members.some(member => member.id === sample.id));
+      if (!next) throw new Error('追加できるサンプルメンバーがいません。');
+      team.members.push({ ...copy(next), role: 'member' });
+      return copy(team);
+    },
     async listChallenges() { return copy(challenges); },
     async getTeam(id) { return copy(teamById(id)); },
     async getGameForTeam(teamId) {
@@ -66,7 +74,12 @@ export function createMockRepository({ rules = defaultRules, now = Date.now, see
       if (existing) return copy(existing);
       const error = planError(pins, challenge);
       if (error) throw new Error(error);
-      const game = { id: makeId('game'), teamId, challenge: copy(challenge), pins: copy(pins), status: 'active', checkedPinIds: [] };
+      const team = teamById(teamId);
+      if (pins.some(pin => pin.assigneeId != null && !team.members.some(item => item.id === pin.assigneeId))) {
+        throw new Error('ピンの担当者がチームに参加していません。');
+      }
+      const stored = pins.map(pin => ({ ...copy(pin), assigneeId: pin.assigneeId ?? null }));
+      const game = { id: makeId('game'), teamId, challenge: copy(challenge), pins: stored, status: 'active', checkedPinIds: [] };
       games.set(game.id, game);
       return copy(game);
     },

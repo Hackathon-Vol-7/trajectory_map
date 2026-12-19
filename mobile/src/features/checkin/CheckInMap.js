@@ -6,11 +6,12 @@ import LocationPermissionSheet from '../../components/LocationPermissionSheet';
 import MapLayout from '../../map/MapLayout';
 import { useLocation } from '../../services/useLocation';
 import { useAsyncAction, useBack, usePolling } from '../../hooks';
-import { arrivalState, distanceMeters } from '../../domain.mjs';
+import { arrivalState, assigneeLabel, distanceMeters } from '../../domain.mjs';
+import Avatar from '../../components/Avatar';
 import { rules } from '../../config.mjs';
 import { colors } from '../../theme';
 
-export default function CheckInMap({ initialGame, user, repository, locationService, simulation, onBack, onComplete, onShowResult, explainLocation }) {
+export default function CheckInMap({ initialGame, team, user, repository, locationService, simulation, onBack, onComplete, onShowResult, explainLocation }) {
   const [walk, setWalk] = useState(() => simulation?.getSnapshot());
   useEffect(() => {
     if (!simulation) return;
@@ -47,6 +48,8 @@ export default function CheckInMap({ initialGame, user, repository, locationServ
   const pin = game.pins.find(item => item.id === selected) ?? game.pins[0];
   const pinIndex = game.pins.findIndex(item => item.id === pin.id);
   const checked = game.checkedPinIds.includes(pin.id);
+  const members = team?.members ?? [];
+  const assignee = members.find(member => member.id === pin.assigneeId) ?? null;
   const arrival = arrivalState(pin, location.position, rules, now);
   const permitted = location.permission?.status === 'granted';
   const eligible = !walk?.walking && !walk?.loading && permitted && !location.error && !location.busy && arrival.eligible && !checked && !completed;
@@ -78,6 +81,10 @@ export default function CheckInMap({ initialGame, user, repository, locationServ
       mapProps={{ pins: game.pins, checkedPinIds: game.checkedPinIds, selectedPinId: selected, onSelectPin: id => { simulation?.stop(); setSelected(id); },
         walkingPath: walk?.path, walkedPath: walk?.trail, region: game.challenge.initialRegion, position: location.position, centerRequest, editable: false }}>
       <View style={styles.row}><Text style={[textStyles.heading, styles.grow]}>{completed ? 'すべての地点に到達！' : `ピン${pinIndex + 1}にチェックイン`}</Text><Text style={textStyles.purple}>{game.checkedPinIds.length} / {game.pins.length}</Text></View>
+      {!completed && <View style={styles.assignee}>
+        {assignee && <Avatar color={assignee.color} size={20} />}
+        <Text style={[textStyles.body, styles.assigneeText]}>担当 {assigneeLabel(pin, members, user.id)}</Text>
+      </View>}
       <View style={styles.progress} accessibilityLabel={`${game.pins.length}地点中${game.checkedPinIds.length}地点に到達`}>
         {game.pins.map((item, index) => <View key={item.id} style={[styles.segment, { backgroundColor: index < game.checkedPinIds.length ? colors.success : colors.line }]} />)}
       </View>
@@ -105,7 +112,7 @@ export default function CheckInMap({ initialGame, user, repository, locationServ
         return <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={`ピン${index + 1}${done ? ' 到達済み' : ''}を選択`}
           style={styles.pinRow} onPress={() => { simulation?.stop(); setSelected(item.id); setSheet(null); }}>
           <View style={[styles.pinBadge, { backgroundColor: done ? colors.success : colors.primary }]}><Text style={styles.pinNumber}>{done ? '✓' : index + 1}</Text></View>
-          <Text style={[textStyles.label, styles.grow]}>ピン {index + 1}</Text><Text style={textStyles.body}>{done ? '到達済み' : distance === null ? '未到達' : `${Math.round(distance)} m`}</Text>
+          <View style={styles.grow}><Text style={textStyles.label}>ピン {index + 1}</Text><Text style={styles.pinAssignee}>担当 {assigneeLabel(item, members, user.id)}</Text></View><Text style={textStyles.body}>{done ? '到達済み' : distance === null ? '未到達' : `${Math.round(distance)} m`}</Text>
         </Pressable>;
       })}
       <Button label="地図に戻る" onPress={() => setSheet(null)} />
@@ -113,7 +120,7 @@ export default function CheckInMap({ initialGame, user, repository, locationServ
   </>;
 }
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10 }, grow: { flex: 1 }, progress: { flexDirection: 'row', gap: 6, marginBottom: 8 }, segment: { flex: 1, height: 6, borderRadius: 4 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10 }, assignee: { flexDirection: 'row', alignItems: 'center', gap: 6 }, assigneeText: { fontSize: 13 }, pinAssignee: { fontSize: 12, color: colors.muted }, grow: { flex: 1 }, progress: { flexDirection: 'row', gap: 6, marginBottom: 8 }, segment: { flex: 1, height: 6, borderRadius: 4 },
   arrival: { borderRadius: 16, paddingHorizontal: 16, paddingVertical: 18, gap: 8 }, state: { fontSize: 15, fontWeight: '700', lineHeight: 22 }, distance: { color: colors.ink, fontSize: 13, fontWeight: '600' },
   notice: { color: colors.muted, fontSize: 12, lineHeight: 20, textAlign: 'center' }, retry: { minHeight: 36, paddingVertical: 4 },
   pinRow: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 14, borderBottomWidth: 1, borderBottomColor: colors.line }, pinBadge: { width: 32, height: 32, borderRadius: 18, alignItems: 'center', justifyContent: 'center' }, pinNumber: { color: colors.surface, fontWeight: '800' },

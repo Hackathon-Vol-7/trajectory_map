@@ -27,8 +27,9 @@ export default function TeamMapFlow({ user, repository, locationService, simulat
   const room = useCallback(() => setRoute('room'), []);
   const joined = useCallback(next => { setTeam(next); setRoute('room'); }, []);
   function resume(nextGame, nextChallenge, nextTeam) {
+    if (nextTeam) setTeam(nextTeam);
     if (nextGame) { setGame(nextGame); setExplainLocation(false); setRoute('checkin'); }
-    else { setTeam(nextTeam); setChallenge(nextChallenge); setRoute('planning'); }
+    else { setChallenge(nextChallenge); setRoute('planning'); }
   }
   if (route === 'create') return <TeamCreate user={user} repository={repository} onBack={entry} onCreated={joined} />;
   if (route === 'join') return <TeamJoin user={user} repository={repository} onBack={entry} onJoined={joined} />;
@@ -37,7 +38,7 @@ export default function TeamMapFlow({ user, repository, locationService, simulat
   if (route === 'challenge' && team && summary) return <ChallengeDetail key={summary.id} summary={summary} onBack={challenges} onPlan={next => resume(null, next, team)} />;
   if (route === 'planning' && team && challenge) return <PlanningMap team={team} user={user} challenge={challenge} repository={repository} locationService={locationService} onBack={room}
     onConfirmed={(next, explain) => { setGame(next); setExplainLocation(explain); setRoute('checkin'); }} />;
-  if (route === 'checkin' && game) return <CheckInMap simulation={simulation} key={game.id} initialGame={game} user={user} repository={repository} locationService={locationService} onBack={room} onComplete={onComplete} onShowResult={showResult} explainLocation={explainLocation} />;
+  if (route === 'checkin' && game) return <CheckInMap simulation={simulation} key={game.id} initialGame={game} team={team} user={user} repository={repository} locationService={locationService} onBack={room} onComplete={onComplete} onShowResult={showResult} explainLocation={explainLocation} />;
   if (route === 'result' && result && team) return <GameResult game={result.game} team={team} repository={repository} walkedPath={result.walkedPath} onBack={room} />;
   return <TeamEntry onCreate={() => setRoute('create')} onJoin={() => setRoute('join')} onExit={onExit} />;
 }

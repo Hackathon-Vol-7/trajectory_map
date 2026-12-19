@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMockRepository } from '../src/repositories/mockRepository.mjs';
-import { challengeCatalog, demoChallenge, demoUser, scoringConfig } from '../src/config.mjs';
+import { challengeCatalog, demoChallenge, demoMembers, demoUser, scoringConfig } from '../src/config.mjs';
 import { scoreShape } from '../src/scoring.mjs';
 
 const now = 1_000_000;
@@ -100,4 +100,26 @@ test('challenge list is the catalog, copied so callers cannot change it', async 
   assert.notEqual((await repository.listChallenges())[0].name, 'changed');
   const custom = createMockRepository({ challenges: [challengeCatalog[6]] });
   assert.deepEqual((await custom.listChallenges()).map(entry => entry.id), ['ch-star']);
+});
+
+test('assignees must be team members; missing assignees are stored as unassigned', async () => {
+  const { repository, team, payload } = await setup();
+  const bad = payload.pins.map((pin, index) => ({ ...pin, assigneeId: index === 0 ? 'stranger' : null }));
+  await assert.rejects(repository.confirmPlan({ ...payload, pins: bad }), { message: 'ピンの担当者がチームに参加していません。' });
+  await repository.addDemoMember({ teamId: team.id, userId: demoUser.id });
+  const pins = payload.pins.map((pin, index) => (index === 0 ? { ...pin, assigneeId: demoMembers[0].id } : index === 1 ? { ...pin, assigneeId: demoUser.id } : { ...pin }));
+  const game = await repository.confirmPlan({ ...payload, pins });
+  assert.deepEqual(game.pins.map(pin => pin.assigneeId), [demoMembers[0].id, demoUser.id, null, null, null]);
+});
+
+test('sample members are added in order by the leader only, until none are left', async () => {
+  const { repository, team } = await setup();
+  let current = team;
+  for (const sample of demoMembers) {
+    current = await repository.addDemoMember({ teamId: team.id, userId: demoUser.id });
+    assert.deepEqual(current.members.at(-1), { ...sample, role: 'member' });
+  }
+  assert.equal(current.members.length, 1 + demoMembers.length);
+  await assert.rejects(repository.addDemoMember({ teamId: team.id, userId: demoUser.id }), { message: '追加できるサンプルメンバーがいません。' });
+  await assert.rejects(repository.addDemoMember({ teamId: team.id, userId: demoMembers[0].id }), { message: 'メンバーを追加できるのはリーダーだけです。' });
 });

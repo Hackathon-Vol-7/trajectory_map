@@ -4,6 +4,7 @@ import { BottomSheet, Button, Card, IconButton, Message, textStyles } from '../.
 import LocationPermissionSheet from '../../components/LocationPermissionSheet';
 import MapLayout from '../../map/MapLayout';
 import PlanConfirmationSheet from './PlanConfirmationSheet';
+import AssigneePicker from './AssigneePicker';
 import { useLocation } from '../../services/useLocation';
 import { useAsyncAction, useBack } from '../../hooks';
 import { formatKm, perimeterMeters, planError } from '../../domain.mjs';
@@ -11,7 +12,7 @@ import { rules } from '../../config.mjs';
 import { colors } from '../../theme';
 
 export default function PlanningMap({ team, user, challenge, repository, locationService, onBack, onConfirmed }) {
-  const [pins, setPins] = useState(() => challenge.initialPins.map(pin => ({ ...pin })));
+  const [pins, setPins] = useState(() => challenge.initialPins.map(pin => ({ ...pin, assigneeId: null })));
   const [history, setHistory] = useState([]);
   const [selected, setSelected] = useState(null);
   const [sheet, setSheet] = useState(null);
@@ -37,12 +38,13 @@ export default function PlanningMap({ team, user, challenge, repository, locatio
   function tap(coordinate) {
     if (selected) { move(selected, coordinate); return; }
     if (pins.length >= challenge.pinCount) { setHint('位置を変えるピンを選んでから、地図をタップしてください。'); return; }
-    change([...pins, { id: `pin-${Date.now()}-${++pinSequence.current}`, ...coordinate }]);
+    change([...pins, { id: `pin-${Date.now()}-${++pinSequence.current}`, ...coordinate, assigneeId: null }]);
   }
   function undo() {
     if (!history.length) return;
     setPins(history[history.length - 1]); setHistory(value => value.slice(0, -1)); setSelected(null); setHint('');
   }
+  function assign(id, assigneeId) { change(pins.map(pin => pin.id === id ? { ...pin, assigneeId } : pin)); }
   function reorder(index, delta) {
     const next = [...pins]; [next[index], next[index + delta]] = [next[index + delta], next[index]]; change(next);
   }
@@ -79,17 +81,19 @@ export default function PlanningMap({ team, user, challenge, repository, locatio
       {validation && pins.length === challenge.pinCount && <Message>{validation}</Message>}
       <Button label="計画を確認する →" onPress={() => { action.setError(''); setSheet('confirm'); }} disabled={Boolean(validation)} />
     </MapLayout>
-    <PlanConfirmationSheet visible={sheet === 'confirm'} challenge={challenge} pins={pins} busy={action.busy} error={action.error} onClose={() => setSheet(null)} onConfirm={confirm} />
+    <PlanConfirmationSheet visible={sheet === 'confirm'} challenge={challenge} pins={pins} members={team.members} userId={user.id} busy={action.busy} error={action.error} onClose={() => setSheet(null)} onConfirm={confirm} />
     <LocationPermissionSheet visible={sheet === 'location'} onClose={() => setSheet(null)} onAllow={allowLocation} busy={location.busy} error={location.error} permission={location.permission} />
     <BottomSheet visible={sheet === 'pins'} onClose={() => setSheet(null)}>
       <Text style={textStyles.heading}>地点を編集</Text><Text style={textStyles.body}>地点を選ぶと移動できます。上下のボタンで線の順番を変更します。</Text>
-      {pins.map((pin, index) => <View key={pin.id} style={styles.pinRow}>
+      {pins.map((pin, index) => <View key={pin.id} style={styles.pinItem}><View style={styles.pinRow}>
         <Pressable accessibilityRole="button" accessibilityLabel={`ピン${index + 1}を移動`} style={styles.pinInfo} onPress={() => { setSelected(pin.id); setSheet(null); }}>
           <Text style={textStyles.label}>ピン {index + 1}</Text><Text style={styles.coordinate}>{pin.latitude.toFixed(5)}, {pin.longitude.toFixed(5)}</Text>
         </Pressable>
         <IconButton name="up" label={`ピン${index + 1}を前へ`} onPress={() => reorder(index, -1)} disabled={index === 0} />
         <IconButton name="down" label={`ピン${index + 1}を後ろへ`} onPress={() => reorder(index, 1)} disabled={index === pins.length - 1} />
         <IconButton name="trash" label={`ピン${index + 1}を削除`} onPress={() => { change(pins.filter(item => item.id !== pin.id)); setSelected(null); }} />
+      </View>
+        <AssigneePicker pinNumber={index + 1} members={team.members} value={pin.assigneeId} onChange={id => assign(pin.id, id)} disabled={action.busy} />
       </View>)}
       {!pins.length && <Text style={textStyles.body}>まだピンがありません。地図から追加してください。</Text>}
       <Button label="地図に戻る" onPress={() => setSheet(null)} />
@@ -103,5 +107,5 @@ export default function PlanningMap({ team, user, challenge, repository, locatio
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 }, grow: { flex: 1 }, badge: { backgroundColor: colors.primarySoft, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 8 },
   metrics: { backgroundColor: colors.background, flexDirection: 'row', gap: 12, padding: 16 }, metric: { flex: 1, gap: 5 }, distance: { color: colors.ink, fontSize: 25, fontWeight: '800' }, target: { color: colors.ink, fontSize: 19, fontWeight: '700' }, editButton: { minHeight: 36, paddingVertical: 4 },
-  pinRow: { flexDirection: 'row', alignItems: 'center', gap: 2, borderBottomWidth: 1, borderBottomColor: colors.line, paddingBottom: 8 }, pinInfo: { flex: 1, gap: 6, paddingVertical: 10 }, coordinate: { fontSize: 10, color: colors.muted },
+  pinItem: { gap: 4, borderBottomWidth: 1, borderBottomColor: colors.line, paddingBottom: 10 }, pinRow: { flexDirection: 'row', alignItems: 'center', gap: 2 }, pinInfo: { flex: 1, gap: 6, paddingVertical: 10 }, coordinate: { fontSize: 10, color: colors.muted },
 });

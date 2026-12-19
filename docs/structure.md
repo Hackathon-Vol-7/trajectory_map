@@ -42,7 +42,7 @@ track_mapping/
 │   │   ├── features/
 │   │   │   ├── challenge/              # ChallengeList / ChallengeDetail
 │   │   │   ├── team/                   # TeamEntry / TeamCreate / TeamJoin / TeamRoom / TeamPreview
-│   │   │   ├── planning/               # PlanningMap / PlanConfirmationSheet
+│   │   │   ├── planning/               # PlanningMap / PlanConfirmationSheet / AssigneePicker
 │   │   │   ├── checkin/                # CheckInMap
 │   │   │   └── result/                 # GameResult（完成図形と採点結果）
 │   │   ├── map/
@@ -69,7 +69,7 @@ track_mapping/
 │   ├── frontend-plan.md                # チーム・地図・チェックインの設計計画
 │   ├── 地図アート対戦アプリ_要件定義書.docx
 │   └── spec/
-│       ├── components/                 # game-map / location-permission-sheet / plan-confirmation-sheet / shared-ui / shape-icon
+│       ├── components/                 # game-map / location-permission-sheet / plan-confirmation-sheet / shared-ui / shape-icon / assignee-picker
 │       ├── models/                     # team-game
 │       ├── providers/                  # team-map-flow
 │       ├── repositories/               # team-game

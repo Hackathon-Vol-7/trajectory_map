@@ -125,6 +125,10 @@ test('create, edit, confirm, simulate walking, check in all pins and resume', as
   await eventually(() => app.text().includes('参加メンバー 1人'));
   await app.click('コピー');
   assert.match(app.clipboard(), /^[A-Z0-9]{6}$/);
+  await app.click('サンプルメンバーを追加（プレビュー）');
+  await eventually(() => app.text().includes('参加メンバー 2人') && app.text().includes('ユイ'));
+  await app.click('サンプルメンバーを追加（プレビュー）');
+  await eventually(() => app.text().includes('参加メンバー 3人') && app.text().includes('リク'));
   await app.click('お題を選ぶ →');
   await eventually(() => app.text().includes('どの形を描く？'));
   for (const entry of challengeCatalog) assert.ok(app.button(`${entry.name}を選択`), `List shows ${entry.name}`);
@@ -146,16 +150,26 @@ test('create, edit, confirm, simulate walking, check in all pins and resume', as
   await app.click('この距離で計画する →');
   await eventually(() => app.text().includes('5 / 5 ピン'));
   await app.click('地点を編集');
+  const assignee = (pin, name) => app.button(`ピン${pin}の担当 ${name}`)?.getAttribute('aria-checked');
+  assert.equal(assignee(1, '未定'), 'true');
+  await app.click('ピン1の担当 ユイ');
+  await eventually(() => assignee(1, 'ユイ') === 'true' && assignee(1, '未定') === 'false');
+  await app.click('ピン2の担当 すなお');
+  await eventually(() => assignee(2, 'すなお') === 'true');
   await app.click('ピン5を削除');
   await app.click('地図に戻る');
   assert.equal(app.button('計画を確認する →').getAttribute('aria-disabled'), 'true');
   await app.click('元に戻す');
   await app.click('計画を確認する →');
+  for (const row of ['ピン1ユイ', 'ピン2あなた', 'ピン3未定', '担当が未定のピンがあります。']) {
+    assert.ok(app.text().includes(row), `Confirmation shows ${row}`);
+  }
   await app.click('ピンの配置を修正する');
   await app.click('計画を確認する →');
   await app.click('計画を確定する');
   await eventually(() => app.text().includes('到達範囲外'));
   assert.equal(app.button('チェックインする').getAttribute('aria-disabled'), 'true');
+  assert.ok(app.text().includes('担当 ユイ'), 'Check-in shows the selected pin assignee');
   await app.pan();
   await app.click('地図全体を表示');
   await app.click('拡大');

@@ -86,3 +86,10 @@ export const challengeConfig = Object.freeze({
   regionPadding: 1.6,
   minRegionDelta: 0.004,
 });
+
+// Preview-only teammates that the leader can add from the team room (addDemoMember).
+export const demoMembers = Object.freeze([
+  Object.freeze({ id: 'sample-yui', name: 'ユイ', color: 'peach' }),
+  Object.freeze({ id: 'sample-riku', name: 'リク', color: 'yellow' }),
+  Object.freeze({ id: 'sample-mina', name: 'ミナ', color: 'lavender' }),
+]);
