@@ -10,12 +10,20 @@ track_mapping/
 ├── api/
 │   ├── cmd/
 │   │   └── server/
-│   │       ├── main.go                 # Go API
+│   │       ├── main.go                 # Go API（Gin・PostgreSQL接続）
 │   │       └── main_test.go
+│   ├── internal/
+│   │   ├── auth/                       # Auth0認証・セッション管理・ユーザーAPI
+│   │   ├── checkin/                    # チェックイン到達判定
+│   │   ├── db/                         # PostgreSQLプール接続・マイグレーション適用
+│   │   ├── geo/                        # 座標・距離計算
+│   │   └── scoring/                    # 図形・距離採点ロジック
+│   ├── migrations/                     # PostgreSQL初期スキーマSQL（001_init_auth.sql 等）
 │   ├── .air.toml
 │   ├── .dockerignore
 │   ├── Dockerfile
-│   └── go.mod
+│   ├── go.mod
+│   └── go.sum
 ├── mobile/
 │   ├── App.js                          # プレビュー用の組み立て（モックRepository・デモデータを注入）
 │   ├── app.json                        # Expo設定（expo-locationの権限文言）

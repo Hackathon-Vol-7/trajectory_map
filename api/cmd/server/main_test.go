@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -88,5 +90,20 @@ func TestRegisterEndpoint(t *testing.T) {
 	}
 	if body["data"] != "register endpoint" {
 		t.Fatalf("expected data %q, got %q", "register endpoint", body["data"])
+	}
+}
+
+func TestHealthEndpointWithDBPingFailure(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := newRouterWithDB(func(context.Context) error {
+		return errors.New("connection refused")
+	})
+
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/health", nil)
+	router.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected status %d, got %d", http.StatusServiceUnavailable, recorder.Code)
 	}
 }
