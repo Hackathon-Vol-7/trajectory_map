@@ -4,11 +4,12 @@ import { scoreShape } from '../scoring.mjs';
 
 const copy = value => JSON.parse(JSON.stringify(value));
 
-export function createMockRepository({ rules = defaultRules, now = Date.now, seedTeams = demoTeams, challenges = challengeCatalog, demoMembers = defaultDemoMembers } = {}) {
+export function createMockRepository({ rules = defaultRules, now = Date.now, seedTeams = demoTeams, challenges = challengeCatalog, demoMembers = defaultDemoMembers, random = () => Math.random() } = {}) {
   const teams = new Map(seedTeams.map(team => [team.id, copy(team)]));
   const games = new Map();
   // Private like a server table: gameId -> Map(pinId -> arrival coordinate). Never copied into Game.
   const arrivals = new Map();
+  const draws = new Map(); // teamId -> drawn ChallengeSummary; fixed once drawn
   let sequence = 0;
   const makeId = prefix => `${prefix}-${now()}-${++sequence}`;
   const teamById = id => {
@@ -61,7 +62,12 @@ export function createMockRepository({ rules = defaultRules, now = Date.now, see
       team.members.push({ ...copy(next), role: 'member' });
       return copy(team);
     },
-    async listChallenges() { return copy(challenges); },
+    async drawChallenge({ teamId, userId }) {
+      const team = teamById(teamId);
+      if (memberOf(team, userId).role !== 'leader') throw new Error('お題を引けるのはリーダーだけです。');
+      if (!draws.has(teamId)) draws.set(teamId, challenges[Math.floor(random() * challenges.length)]);
+      return copy(draws.get(teamId));
+    },
     async getTeam(id) { return copy(teamById(id)); },
     async getGameForTeam(teamId) {
       teamById(teamId);

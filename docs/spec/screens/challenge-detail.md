@@ -1,22 +1,22 @@
 # お題詳細（SC-04）
 
-選んだお題の図形・採点方法・注意事項を確認し、目標距離を選んで計画へ進む画面。
+アプリが抽選したお題の図形・採点方法・注意事項を確認し、目標距離を選んで計画へ進む画面。お題は選び直せない。
 
 ## 遷移
 
-- 表示元: お題一覧のカード。ChallengeSummaryを受け取る。
+- 表示元: チームルームの「お題を引く →」。抽選されたChallengeSummaryを受け取る。
 - 「この距離で計画する →」: `buildChallenge(summary, 選択中の距離)`（`../services/challenge-catalog.md`）で作ったChallengeで計画マップへ。生成に失敗したら画面に留まり、`Message` でmessageを表示する。
-- 戻る（ヘッダー・Androidの戻る）はお題一覧。選択中の距離は保持しない。
+- 戻る（ヘッダー・Androidの戻る）はチームルーム。選択中の距離は保持しない。
 
 ## レイアウト
 
 `Screen` を使う。タイトル「お題」、左に戻る。フッターに主ボタン「この距離で計画する →」（常に有効）。
 
-1. 図形カード（`Card`、tone `purple`、中央寄せ、上下余白24）: `ShapeIcon` サイズ120。その下に `name`（`textStyles.title`）。
+1. 図形カード（`Card`、tone `purple`、中央寄せ、上下余白24、間隔12）: 上から「今回のお題」（`textStyles.purple`）、`ShapeIcon` サイズ120、`name`（`textStyles.title`）。
 2. 情報の表（白背景・角丸16・左右16・上下8の余白。各行: 左にラベル `textStyles.body`、右に値 `textStyles.label`、最小高さ36）:
    1. 「頂点の数」: `{pinCount}個`
    2. 「難易度」: `difficulty`
-   3. 「開催期間」: `M/D〜M/D`（一覧と同じ書式）
+   3. 「開催期間」: `M/D〜M/D`（月日の先頭0なし。例: 12/15〜12/31）
    4. 「エリア」: `areaName`
 3. 見出し「目標距離」（`textStyles.label`）と本文「ピンを結んだ図形の周長の目標です。」（`textStyles.body`）。
 4. 距離の選択（横並び・等幅・間隔8）: `distanceOptions` の順にボタン。表示は `{km} km`（1000m → `1 km`）。

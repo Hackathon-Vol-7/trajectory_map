@@ -14,7 +14,7 @@ API確定後は同じ公開メソッドを持つアダプターを実装する�
 | `getGame` | gameId | Game |
 | `checkIn` | `{ gameId, userId, pinId, position }` | Game |
 | `addDemoMember` | `{ teamId, userId }` | Team（モックだけ。下記） |
-| `listChallenges` | なし | ChallengeSummaryの配列（`../services/challenge-catalog.md` 1章の順） |
+| `drawChallenge` | `{ teamId, userId }` | ChallengeSummary（チームに抽選されたお題） |
 | `getScore` | gameId | Score（`../models/team-game.md`。`../services/game-api.md` 7章の応答と同じ形） |
 
 - モックは自身のメモリに保存し、読み書き時にコピーを返す。UIから内部状態を変更できない。
@@ -25,7 +25,7 @@ API確定後は同じ公開メソッドを持つアダプターを実装する�
 - チェックインは所属・ゲーム状態・ピンID・距離・精度・鮮度を再検証する。成功時のみIDを追加し、重複送信は同じ到達状態を返す。
 - `confirmPlan` は各ピンの `assigneeId` を検証する。null・未指定・チームメンバーのIDだけを許可し、それ以外はError「ピンの担当者がチームに参加していません。」。未指定はnullとして保存する。
 - `addDemoMember` はプレビュー専用でモックだけが持つ。`config.mjs` の `demoMembers` の順で、まだチームにいない最初の1人を `role: 'member'` で追加し、更新後のTeamを返す。`userId` がリーダーでなければError「メンバーを追加できるのはリーダーだけです。」、追加できる人がいなければError「追加できるサンプルメンバーがいません。」。API接続用のRepositoryには実装しない。
-- モックの `listChallenges` は `challengeCatalog` のコピーを返す。テスト用に `createMockRepository({ challenges })` で差し替えられる。
+- `drawChallenge` はチームのお題を抽選する。1回目は `challenges`（既定は `challengeCatalog`）から一様にランダムに1つ選び（添字 = `Math.floor(random() × 件数)`）、チームごとに記憶する。同じチームの2回目以降は同じお題を返す（引き直しはできない）。リーダー以外はError「お題を引けるのはリーダーだけです。」。テスト用に `createMockRepository({ challenges, random })` で候補と乱数を差し替えられる（`random` の既定は抽選のたびに `Math.random()` を呼ぶ関数）。
 - 全ピン到達時のみcompleted。フロントのタップ数だけでは完了扱いにしない。
 - チェックイン成功時、モックはそのピンの到達位置（`position` の緯度・経度）を内部に保存する。重複送信では上書きしない。保存した位置はGameのコピーに含めない。
 - `getScore` はcompletedのゲームだけ採点する。未完了は「まだ全ピンに到達していません。」のErrorで拒否する。

@@ -92,14 +92,22 @@ test('score is refused before completion and uses actual arrival positions, not 
   assert.deepEqual(score, { gameId: game.id, logicVersion: scoringConfig.logicVersion, ...expected });
 });
 
-test('challenge list is the catalog, copied so callers cannot change it', async () => {
-  const { repository } = await setup();
-  const list = await repository.listChallenges();
-  assert.deepEqual(list, JSON.parse(JSON.stringify(challengeCatalog)));
-  list[0].name = 'changed';
-  assert.notEqual((await repository.listChallenges())[0].name, 'changed');
-  const custom = createMockRepository({ challenges: [challengeCatalog[6]] });
-  assert.deepEqual((await custom.listChallenges()).map(entry => entry.id), ['ch-star']);
+test('the challenge is drawn uniformly, fixed per team, and only by the leader', async () => {
+  const draws = [0, 0.999, 0.5];
+  const repository = createMockRepository({ now: () => now, random: () => draws.shift() });
+  const first = await repository.createTeam({ name: 'A', user: demoUser });
+  const second = await repository.createTeam({ name: 'B', user: demoUser });
+  const drawnA = await repository.drawChallenge({ teamId: first.id, userId: demoUser.id });
+  assert.deepEqual(drawnA, JSON.parse(JSON.stringify(challengeCatalog[0])));
+  drawnA.name = 'changed';
+  assert.equal((await repository.drawChallenge({ teamId: first.id, userId: demoUser.id })).id, challengeCatalog[0].id, 'Redraw returns the same challenge');
+  assert.equal((await repository.drawChallenge({ teamId: second.id, userId: demoUser.id })).id, challengeCatalog.at(-1).id);
+  assert.equal(draws.length, 1, 'random is called once per team');
+  const custom = createMockRepository({ challenges: [challengeCatalog[1]], random: () => 0.7 });
+  const team = await custom.createTeam({ name: 'C', user: demoUser });
+  assert.equal((await custom.drawChallenge({ teamId: team.id, userId: demoUser.id })).id, challengeCatalog[1].id);
+  await custom.addDemoMember({ teamId: team.id, userId: demoUser.id });
+  await assert.rejects(custom.drawChallenge({ teamId: team.id, userId: demoMembers[0].id }), { message: 'お題を引けるのはリーダーだけです。' });
 });
 
 test('assignees must be team members; missing assignees are stored as unassigned', async () => {

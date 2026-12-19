@@ -7,7 +7,7 @@ import { useAsyncAction, useBack, usePolling } from '../../hooks';
 import { demoMembers } from '../../config.mjs';
 import { colors } from '../../theme';
 
-export default function TeamRoom({ initialTeam, user, repository, onBack, onChooseChallenge, onResume }) {
+export default function TeamRoom({ initialTeam, user, repository, onBack, onDrawChallenge, onResume }) {
   const [team, setTeam] = useState(initialTeam);
   const [game, setGame] = useState(null);
   const [copied, setCopied] = useState(false);
@@ -34,10 +34,11 @@ export default function TeamRoom({ initialTeam, user, repository, onBack, onChoo
   }
   async function start() {
     if (game) { onResume(game, null, team); return; }
-    onChooseChallenge(team);
+    const challenge = await action.run(() => repository.drawChallenge({ teamId: team.id, userId: user.id }));
+    if (challenge) onDrawChallenge(challenge, team);
   }
   const footer = game || isLeader
-    ? <Button label={game ? 'チェックインを再開する' : 'お題を選ぶ →'} onPress={start} busy={action.busy} disabled={polling.loading || Boolean(polling.error)} />
+    ? <Button label={game ? 'チェックインを再開する' : 'お題を引く →'} onPress={start} busy={action.busy} disabled={polling.loading || Boolean(polling.error)} />
     : <View style={styles.wait}><Text style={[textStyles.body, { textAlign: 'center' }]}>リーダーが開始するまでお待ちください</Text></View>;
   return <Screen title="チームルーム" onBack={back} footer={footer}>
     <View style={styles.intro}><Text style={textStyles.title}>{team.name}</Text><Text style={textStyles.body}>コードを送って、仲間を集めよう。</Text></View>

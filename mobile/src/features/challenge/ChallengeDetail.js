@@ -25,6 +25,7 @@ export default function ChallengeDetail({ summary, onBack, onPlan }) {
   }
   return <Screen title="お題" onBack={onBack} footer={<Button label="この距離で計画する →" onPress={plan} />}>
     <Card tone="purple" style={styles.hero}>
+      <Text style={textStyles.purple}>今回のお題</Text>
       <ShapeIcon shape={summary.shape} size={120} />
       <Text style={textStyles.title}>{summary.name}</Text>
     </Card>

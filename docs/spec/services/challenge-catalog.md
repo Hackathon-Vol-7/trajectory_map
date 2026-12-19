@@ -1,10 +1,10 @@
 # お題カタログと初期図形の生成
 
-プレビュー（モック）で使うお題の一覧と、選んだお題・目標距離から計画用のChallengeを作る処理を定義する。実装は `mobile/src/challenges.mjs`（純粋関数）と `mobile/src/config.mjs`（データ）。
+プレビュー（モック）で抽選するお題の候補と、抽選されたお題・目標距離から計画用のChallengeを作る処理を定義する。実装は `mobile/src/challenges.mjs`（純粋関数）と `mobile/src/config.mjs`（データ）。
 
 ## 1. カタログ（`challengeCatalog`）
 
-ChallengeSummaryの配列。次の順で並べ、この順で一覧に表示する。
+ChallengeSummaryの配列。`drawChallenge`（`../repositories/team-game.md`）の抽選候補で、順番は抽選の添字に使う。
 
 | id | shape | name | symbol | difficulty |
 | --- | --- | --- | --- | --- |
@@ -24,7 +24,7 @@ ChallengeSummaryの配列。次の順で並べ、この順で一覧に表示す�
 
 | 項目 | 値 | 用途 |
 | --- | --- | --- |
-| `areaName` | `代々木公園` | 一覧・詳細・上部プレビュー表示のエリア名 |
+| `areaName` | `代々木公園` | 詳細・上部プレビュー表示のエリア名 |
 | `center` | 緯度35.6735、経度139.6935 | 初期図形の中心 |
 | `distanceOptions` | `[1000, 2000, 3000]`（m） | 詳細画面の目標距離の選択肢 |
 | `defaultDistance` | `1000` | 詳細画面の初期選択 |

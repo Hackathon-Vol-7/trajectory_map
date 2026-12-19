@@ -40,7 +40,7 @@ track_mapping/
 │   │   │   ├── ShapeIcon.js            # お題の図形アイコン
 │   │   │   └── TeamIllustration.js
 │   │   ├── features/
-│   │   │   ├── challenge/              # ChallengeList / ChallengeDetail
+│   │   │   ├── challenge/              # ChallengeDetail（抽選されたお題と目標距離の選択）
 │   │   │   ├── team/                   # TeamEntry / TeamCreate / TeamJoin / TeamRoom / TeamPreview
 │   │   │   ├── planning/               # PlanningMap / PlanConfirmationSheet / AssigneePicker
 │   │   │   ├── checkin/                # CheckInMap
@@ -73,7 +73,7 @@ track_mapping/
 │       ├── models/                     # team-game
 │       ├── providers/                  # team-map-flow
 │       ├── repositories/               # team-game
-│       ├── screens/                    # team-entry / team-create / team-join / team-room / planning-map / checkin-map / game-result / challenge-list / challenge-detail
+│       ├── screens/                    # team-entry / team-create / team-join / team-room / planning-map / checkin-map / game-result / challenge-detail
 │       ├── services/                   # location / mock-walk / walking-route / challenge-catalog / scoring / game-api など
 │       └── themes/                     # mobile
 ├── output/

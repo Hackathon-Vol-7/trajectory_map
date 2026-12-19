@@ -83,7 +83,7 @@ async function launch(t) {
     await new Promise(resolve => setTimeout(resolve, afterClickMs));
   };
   await eventually(() => text().includes('誰と描く？'), errors.join('\n'));
-  return { click, fill, button, text, errors, watchers,
+  return { click, fill, button, text, errors, watchers, window: dom.window,
     async pan() {
       const map = document.querySelector('[aria-label="実地図。ドラッグで移動できます。"]');
       const pane = map.querySelector('.leaflet-map-pane');
@@ -112,7 +112,7 @@ test('join preview rejects invalid codes and joins once as a member', async t =>
   await app.click('このチームに参加する');
   await eventually(() => app.text().includes('参加メンバー 4人'));
   assert.ok(app.text().includes('リーダーが開始するまで'));
-  assert.equal(app.button('お題を選ぶ →'), undefined);
+  assert.equal(app.button('お題を引く →'), undefined);
   assert.deepEqual(app.errors, []);
 });
 
@@ -129,15 +129,21 @@ test('create, edit, confirm, simulate walking, check in all pins and resume', as
   await eventually(() => app.text().includes('参加メンバー 2人') && app.text().includes('ユイ'));
   await app.click('サンプルメンバーを追加（プレビュー）');
   await eventually(() => app.text().includes('参加メンバー 3人') && app.text().includes('リク'));
-  await app.click('お題を選ぶ →');
-  await eventually(() => app.text().includes('どの形を描く？'));
-  for (const entry of challengeCatalog) assert.ok(app.button(`${entry.name}を選択`), `List shows ${entry.name}`);
-  assert.ok(app.text().includes('5頂点 · むずかしい · 12/15〜12/31'));
-  await app.click('四角形を描こうを選択');
-  await eventually(() => app.text().includes('頂点の数4個'));
+  // Draw the star deterministically: the mock picks index floor(random() * count).
+  const star = challengeCatalog.findIndex(entry => entry.shape === 'star');
+  const originalRandom = app.window.Math.random;
+  app.window.Math.random = () => (star + 0.5) / challengeCatalog.length;
+  await app.click('お題を引く →');
+  app.window.Math.random = originalRandom;
+  await eventually(() => app.text().includes('今回のお題') && app.text().includes('頂点の数5個'));
+  assert.ok(app.text().includes(challengeCatalog[star].name));
   await app.click('戻る');
-  await app.click('星を描こうを選択');
-  await eventually(() => app.text().includes('頂点の数5個'));
+  await eventually(() => app.button('お題を引く →'));
+  app.window.Math.random = () => 0;
+  await app.click('お題を引く →');
+  app.window.Math.random = originalRandom;
+  await eventually(() => app.text().includes('今回のお題'));
+  assert.ok(app.text().includes('頂点の数5個'), 'Drawing again keeps the same challenge');
   for (const label of ['難易度むずかしい', '開催期間12/15〜12/31', `エリア${challengeConfig.areaName}`, '採点方法', '安全のために']) {
     assert.ok(app.text().includes(label), `Detail shows ${label}`);
   }
