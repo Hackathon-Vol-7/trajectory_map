@@ -53,7 +53,9 @@ async function launch(t) {
         routeRequests.push(points);
         const coordinates = [points[0]];
         for (let index = 1; index < points.length; index++) coordinates.push([points[index][0], points[index - 1][1]], points[index]);
-        return { ok: true, json: async () => ({ code: 'Ok', routes: [{ geometry: { type: 'LineString', coordinates } }], waypoints: points.map(location => ({ location: location.map(onRoad) })) }) };
+        // Grid streets: each leg walks east-west then north-south, so its length is the Manhattan distance.
+        const legs = points.slice(1).map((point, index) => ({ distance: Math.abs(point[0] - points[index][0]) * 111320 * Math.cos(point[1] * Math.PI / 180) + Math.abs(point[1] - points[index][1]) * 110540 }));
+        return { ok: true, json: async () => ({ code: 'Ok', routes: [{ geometry: { type: 'LineString', coordinates }, legs }], waypoints: points.map(location => ({ location: location.map(onRoad) })) }) };
       };
       const setInterval = window.setInterval.bind(window);
       const clearInterval = window.clearInterval.bind(window);
@@ -194,9 +196,11 @@ test('create, edit, confirm, simulate walking, check in all pins and resume', as
   await eventually(() => app.text().includes('到達範囲外'));
   assert.equal(app.button('チェックインする').getAttribute('aria-disabled'), 'true');
   // The plan check routes the closed loop of the confirmed pins: every pin must sit on the (grid) road network.
-  const planCheck = app.routeRequests.find(points => points.length === 6 && points[0].join() === points[5].join());
+  const planCheck = app.routeRequests.findLast(points => points.length === 6 && points[0].join() === points[5].join());
   assert.ok(planCheck, 'Confirming validates the closed pin loop');
   assert.ok(planCheck.flat().every(isOnRoad), `Confirmed pins are on roads: ${planCheck}`);
+  // Outlines are only requested for road-snapped layouts, never for the raw initial pins.
+  for (const points of app.routeRequests.filter(points => points.length === 6 && points[0].join() === points[5].join())) assert.ok(points.flat().every(isOnRoad), `Outline requests use snapped pins: ${points}`);
   assert.ok(app.text().includes('ピン2にチェックイン') && app.text().includes('担当 あなた'), 'Check-in starts on the user\'s own pin and shows its assignee');
   // ユイ is a demo teammate assigned to pin 1: she walks there on her own and checks in as herself.
   assert.ok(app.text().includes('メンバーの状況'));
@@ -238,7 +242,7 @@ test('create, edit, confirm, simulate walking, check in all pins and resume', as
   await app.click('結果を見る →');
   await eventually(() => app.text().includes(`${demoChallenge.symbol} ${demoChallenge.name} 完成！`), 'Result screen must open');
   await eventually(() => app.text().includes('/ 100 点'), 'Score must load');
-  for (const label of ['チーム テスト散歩部', '合計', '角度の正確さ', '辺の正確さ', '到達地点の周長', '目標距離', '歩いた距離', '5 / 5']) {
+  for (const label of ['チーム テスト散歩部', '合計', '角度の正確さ', '辺の正確さ', '道路との一致度', '到達地点の周長', '目標距離', '歩いた距離', '5 / 5']) {
     assert.ok(app.text().includes(label), `Result must show: ${label}`);
   }
   assert.ok(app.text().includes('チェックインした人'));
@@ -249,6 +253,11 @@ test('create, edit, confirm, simulate walking, check in all pins and resume', as
   assert.match(app.text(), new RegExp(`距離\\d+(\\.\\d)? / ${scoringConfig.distanceMaxPoints} 点`));
   assert.ok(!app.text().includes('採点しています…'));
   assert.ok(!app.text().includes('端末内で計算'), 'No technical preview notes');
+  // The shape outline follows the (grid) roads: more corners than the 5 straight sides of the star.
+  await eventually(() => {
+    const outline = app.window.document.querySelector('path[stroke-dasharray="7 7"]');
+    return outline && (outline.getAttribute('d').match(/L/g) ?? []).length > 5;
+  });
   assert.equal(app.button('現在地を表示'), undefined, 'Result screen has no locate button');
   assert.deepEqual(app.screenTimers(), [], 'Result screen must not poll');
   await app.click('チームルームに戻る');

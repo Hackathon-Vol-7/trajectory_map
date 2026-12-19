@@ -10,7 +10,7 @@ JavaScriptのオブジェクトを用いる。距離はメートル、位置精�
 | Pin | `id`, `latitude`, `longitude`、任意で `assigneeId`（担当メンバーのユーザーID。nullまたは未指定は未定） |
 | ChallengeSummary | `id`, `shape`, `name`, `symbol`, `difficulty`（`かんたん` / `ふつう` / `むずかしい`）, `startsOn`, `endsOn`（`YYYY-MM-DD`） |
 | Challenge | `id`, `name`, `symbol`, `shape`, `pinCount`, `targetMeters`, `initialRegion`, `initialPins` |
-| Game | `id`, `teamId`, `challenge`, `pins`, `status` (`planning` / `active` / `completed`), `checkedPinIds`, `checkedBy`（到達済みピンID → チェックインした利用者IDのオブジェクト） |
+| Game | `id`, `teamId`, `challenge`, `pins`, `status` (`planning` / `active` / `completed`), `checkedPinIds`, `checkedBy`（到達済みピンID → チェックインした利用者IDのオブジェクト）, `detourRatios`（各辺の遠回り率の配列またはnull。計画確定時の値） |
 | Position | `latitude`, `longitude`, `accuracy`, `timestamp` |
 | Score | `gameId`, `logicVersion`, `total`, `shape`（`points`, `accuracy`, `angleAccuracy`, `sideAccuracy`, `anglesDeg`, `sideLengthsMeters`）, `distance`（`points`, `accuracy`, `perimeterMeters`, `targetMeters`） |
 

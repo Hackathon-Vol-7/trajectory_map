@@ -10,7 +10,7 @@ API確定後は同じ公開メソッドを持つアダプターを実装する�
 | `joinTeam` | `{ code, user }` | Team |
 | `getTeam` | teamId | Team |
 | `getGameForTeam` | teamId | Gameまたはnull |
-| `confirmPlan` | `{ teamId, userId, challenge, pins }` | activeのGame |
+| `confirmPlan` | `{ teamId, userId, challenge, pins, detourRatios? }` | activeのGame |
 | `getGame` | gameId | Game |
 | `checkIn` | `{ gameId, userId, pinId, position }` | Game |
 | `addDemoMember` | `{ teamId, userId }` | Team（モックだけ。下記） |
@@ -28,6 +28,7 @@ API確定後は同じ公開メソッドを持つアダプターを実装する�
 - `drawChallenge` はチームのお題を抽選する。1回目は `challenges`（既定は `challengeCatalog`）から一様にランダムに1つ選び（添字 = `Math.floor(random() × 件数)`）、チームごとに記憶する。同じチームの2回目以降は同じお題を返す（引き直しはできない）。リーダー以外はError「お題を引けるのはリーダーだけです。」。テスト用に `createMockRepository({ challenges, random })` で候補と乱数を差し替えられる（`random` の既定は抽選のたびに `Math.random()` を呼ぶ関数）。
 - 全ピン到達時のみcompleted。フロントのタップ数だけでは完了扱いにしない。
 - チェックイン成功時、モックはそのピンの到達位置（`position` の緯度・経度）を内部に保存する。重複送信では上書きしない。保存した位置はGameのコピーに含めない。
+- `confirmPlan` の `detourRatios`（各辺の遠回り率、`../services/walking-route.md`）は、個数がピン数と一致し、すべて有限の正の数ならGameに保存し、それ以外はnullとして保存する。`getScore` はこれを `scoreShape` の `detourRatios` に渡す（モックのみ。API未実装）。
 - `getScore` はcompletedのゲームだけ採点する。未完了は「まだ全ピンに到達していません。」のErrorで拒否する。
 - 採点はピンの計画位置ではなく保存した到達位置を、`pins` の順（接続順）に並べて行う。図形は `challenge.shape`、目標距離は `challenge.targetMeters`。
 - モックの採点は `mobile/src/scoring.mjs` で計算する。これは `api/internal/scoring`（`../services/scoring.md`）の移植で、係数・配点・丸め・エラー条件を同じにする。係数と配点は `config.mjs` の `scoringConfig`、`logicVersion` は `scoringConfig.logicVersion`（`v1`）。Go版の採点テストと同じ入力・期待値をJSのテストにも置き、ずれを検出する。

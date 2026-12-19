@@ -16,6 +16,10 @@
 
 自己レビュー: 95/100。状態別CTA・失敗・進捗・再開・結果接続を定義。
 
+## 図形の線
+
+`useRoadOutline(locationService, game.pins)` の結果を `GameMap` の `outlinePath` に渡し、図形の線を道路に沿って描く（取得前・失敗時は直線、`../services/walking-route.md`）。
+
 ## 模擬散歩
 simulation注入時は下部パネルに模擬散歩操作を表示する。歩行中・徒歩経路取得中はチェックイン不可。経路エラーと取得キャンセル操作を表示する。詳細は `../services/mock-walk.md` に従う。
 

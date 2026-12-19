@@ -166,10 +166,41 @@ test('teammate failures stay per member, retry resumes and stop discards late re
 test('snapCandidates snaps every candidate with one request and splits the waypoints back', async () => {
   const requests = [];
   const road = point => ({ latitude: point.latitude + 0.0001, longitude: point.longitude });
-  const { service } = fixture({ async route(points) { requests.push(points); return { path: points, waypoints: points.map(road) }; } });
+  // Every leg is reported twice its straight length, except the hop between candidates.
+  const { service } = fixture({ async route(points) {
+    requests.push(points);
+    const legMeters = points.slice(1).map((point, index) => index === 3 ? 99999 : 2 * distanceMeters(road(points[index]), road(point)));
+    return { path: points, waypoints: points.map(road), legMeters };
+  } });
   const first = teamPins.slice(0, 3), second = teamPins.slice(2, 5);
   const snapped = await service.snapCandidates([first, second]);
   assert.equal(requests.length, 1);
-  assert.deepEqual(requests[0], [...first, ...second]);
-  assert.deepEqual(snapped, [first.map(pin => ({ ...pin, ...road(pin) })), second.map(pin => ({ ...pin, ...road(pin) }))]);
+  assert.deepEqual(requests[0], [...first, first[0], ...second, second[0]], 'each candidate is a closed loop');
+  assert.deepEqual(snapped.map(item => item.pins), [first.map(pin => ({ ...pin, ...road(pin) })), second.map(pin => ({ ...pin, ...road(pin) }))]);
+  for (const item of snapped) item.detourRatios.forEach(ratio => assert.ok(Math.abs(ratio - 2) < 1e-9, `ratio ${ratio}`));
+});
+
+test('validatePlan returns detour ratios; roadOutline follows the road and is cached, seeded by snapToRoads', async () => {
+  const requests = [];
+  const bend = (a, b) => ({ latitude: a.latitude, longitude: b.longitude });
+  const { service } = fixture({ async route(points) {
+    requests.push(points);
+    const path = [points[0]];
+    for (let index = 1; index < points.length; index++) path.push(bend(points[index - 1], points[index]), points[index]);
+    return { path, waypoints: points, legMeters: points.slice(1).map((point, index) => 1.5 * distanceMeters(points[index], point)) };
+  } });
+  const pins = teamPins.slice(0, 3);
+  const { detourRatios } = await service.validatePlan(pins);
+  assert.equal(detourRatios.length, 3);
+  detourRatios.forEach(ratio => assert.ok(Math.abs(ratio - 1.5) < 1e-9));
+  const outline = await service.roadOutline(pins);
+  assert.deepEqual(outline[1], bend(pins[0], pins[1]), 'the outline turns along the road instead of the straight side');
+  assert.deepEqual(outline.at(-1), pins[0], 'closed loop');
+  const count = requests.length;
+  assert.equal(await service.roadOutline(pins.map(pin => ({ ...pin }))), outline, 'same layout is served from the cache');
+  const snapped = await service.snapToRoads(teamPins);
+  await service.roadOutline(snapped);
+  assert.equal(requests.length, count + 1, 'snapToRoads seeds the outline cache');
+  assert.deepEqual(await service.roadOutline(pins.slice(0, 1)), [{ latitude: pins[0].latitude, longitude: pins[0].longitude }]);
+  assert.equal(requests.length, count + 1, 'fewer than two pins never request');
 });

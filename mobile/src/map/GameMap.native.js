@@ -5,16 +5,18 @@ import { colors } from '../theme';
 
 // Stable default so the teammate layers do not redraw on every render.
 const noTeammates = [];
+const noPath = [];
 
 export default function GameMap({ pins, checkedPinIds = [], selectedPinId, onSelectPin, onMapPress, onMovePin,
-  region, position, walkingPath = [], walkedPath = [], teammates = noTeammates, centerRequest = 0, editable = false, bottomPadding = 280 }) {
+  region, position, walkingPath = [], walkedPath = [], teammates = noTeammates, outlinePath = noPath, centerRequest = 0, editable = false, bottomPadding = 280 }) {
   const map = useRef(null);
   const ready = useRef(false);
   const currentPosition = useRef(position);
   currentPosition.current = position;
   const currentRegion = useRef(region);
   currentRegion.current = region;
-  const coordinates = pins.length > 2 ? [...pins, pins[0]] : pins;
+  // Road-following outline when available; otherwise straight sides between the pins.
+  const coordinates = outlinePath.length > 1 ? outlinePath : pins.length > 2 ? [...pins, pins[0]] : pins;
   const fit = () => {
     if (pins.length > 1) map.current?.fitToCoordinates(pins, { edgePadding: { top: 110, right: 40, bottom: bottomPadding + 30, left: 40 }, animated: false });
   };

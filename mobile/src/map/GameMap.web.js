@@ -10,9 +10,10 @@ const attributionStyle = { color: '#31566A', fontSize: 10 };
 
 // Stable default so the teammate layers do not redraw on every render.
 const noTeammates = [];
+const noPath = [];
 
 export default function GameMap({ pins, checkedPinIds = [], selectedPinId, onSelectPin, onMapPress, onMovePin,
-  region, position, walkingPath = [], walkedPath = [], teammates = noTeammates, centerRequest = 0, editable, bottomPadding = 280, reserveLocate = false }) {
+  region, position, walkingPath = [], walkedPath = [], teammates = noTeammates, outlinePath = noPath, centerRequest = 0, editable, bottomPadding = 280, reserveLocate = false }) {
   const { size, gap, attributionHeight } = mapConfig.controls;
   const cameraBottom = bottomPadding + attributionHeight + gap + (reserveLocate ? size + gap : 0);
   const container = useRef(null), map = useRef(null), tiles = useRef(null), layers = useRef(null);
@@ -66,7 +67,9 @@ export default function GameMap({ pins, checkedPinIds = [], selectedPinId, onSel
     const group = layers.current?.paths;
     if (!group) return;
     group.clearLayers();
-    if (pins.length > 1) L.polyline((pins.length > 2 ? [...pins, pins[0]] : pins).map(latLng), { color: colors.primary, weight: 3, dashArray: '7 7', interactive: false }).addTo(group);
+    // Road-following outline when available; otherwise straight sides between the pins.
+    const outline = outlinePath.length > 1 ? outlinePath : pins.length > 2 ? [...pins, pins[0]] : pins;
+    if (outline.length > 1) L.polyline(outline.map(latLng), { color: colors.primary, weight: 3, dashArray: '7 7', interactive: false }).addTo(group);
     for (const mate of teammates) {
       if (mate.trail.length < 2) continue;
       L.polyline(mate.trail.map(latLng), { color: colors.surface, weight: 6, opacity: 0.9, interactive: false }).addTo(group);
@@ -74,7 +77,7 @@ export default function GameMap({ pins, checkedPinIds = [], selectedPinId, onSel
     }
     if (walkingPath.length > 1) L.polyline(walkingPath.map(latLng), { color: colors.blue, weight: 5, interactive: false }).addTo(group);
     if (walkedPath.length > 1) L.polyline(walkedPath.map(latLng), { color: colors.success, weight: 5, interactive: false }).addTo(group);
-  }, [pins, walkingPath, walkedPath, teammates]);
+  }, [pins, outlinePath, walkingPath, walkedPath, teammates]);
   useEffect(() => {
     const group = layers.current?.mates;
     if (!group) return;

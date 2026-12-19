@@ -6,7 +6,7 @@
 
 - 表示元: CheckInMapの「結果を見る →」。押下時に `onComplete(game)` を実行し、成功（例外なし）のときだけ本画面へ遷移する。失敗時はCheckInMapに留まり、エラーを表示する。
 - 自動の `onComplete` 呼び出し（completed検知時の1回）では遷移しない。
-- 受け取るデータ: `game`（status=`completed`）、`team`、`user`（自分）、`repository`、任意の `walkedPath`（座標の配列。模擬散歩の歩行済み経路）、任意の `teammateTrails`（模擬メンバーの `{ id, name, color, trail }` の配列。`color` は色名）。
+- 受け取るデータ: `game`（status=`completed`）、`team`、`user`（自分）、`repository`、`locationService`（図形の線用。`TeamMapFlow` から渡す）、任意の `walkedPath`（座標の配列。模擬散歩の歩行済み経路）、任意の `teammateTrails`（模擬メンバーの `{ id, name, color, trail }` の配列。`color` は色名）。
 - 戻る（ヘッダーの戻る、Androidの戻る、下部ボタン）はすべてチームルームへ遷移する。
 
 ## 採点の取得
@@ -21,7 +21,7 @@
 
 - ヘッダー: タイトル「結果」、左に戻る、右は空。
 - 「現在地を表示」ボタンは表示しない（`MapLayout` は `onLocate` 未指定時にこのボタンを描画しない）。
-- 地図（`GameMap`、編集不可）: `pins` と接続線、全ピンを到達済み表示。選択ピンなし、現在地なし。`walkedPath` があれば歩行済み経路として重ねる。`teammateTrails` のうち `trail` が2点以上のものを `GameMap` の `teammates`（`color` は `trailColors[色名]`、`position` は null）として渡し、メンバーの色で軌跡を描く。現在地マーカーは描かない。初期表示はお題の `initialRegion`。
+- 地図（`GameMap`、編集不可）: `pins` と接続線（`useRoadOutline(locationService, pins)` を `outlinePath` に渡し、道路に沿って描く）、全ピンを到達済み表示。選択ピンなし、現在地なし。`walkedPath` があれば歩行済み経路として重ねる。`teammateTrails` のうち `trail` が2点以上のものを `GameMap` の `teammates`（`color` は `trailColors[色名]`、`position` は null）として渡し、メンバーの色で軌跡を描く。現在地マーカーは描かない。初期表示はお題の `initialRegion`。
 - 下部パネル（上から順）:
   1. 行: 左に見出し `{symbol} {お題名} 完成！`（`textStyles.heading`）、右に `{到達数} / {ピン数}`（`textStyles.purple`）。
   2. 本文 `チーム {チーム名}`（`textStyles.body`）。
@@ -34,6 +34,7 @@
          1. 「形」: `{shape.points} / {scoringConfig.shapeMaxPoints} 点`
          2. 子「角度の正確さ」: `{shape.angleAccuracy}%`
          3. 子「辺の正確さ」: `{shape.sideAccuracy}%`
+         3a. 子「道路との一致度」: `{shape.roadAccuracy}%`。`shape.roadAccuracy` が null のときは表示しない。
          4. 「距離」: `{distance.points} / {scoringConfig.distanceMaxPoints} 点`
          5. 子「到達地点の周長」: `formatKm(distance.perimeterMeters)`
          6. 子「目標距離」: `formatKm(distance.targetMeters)`

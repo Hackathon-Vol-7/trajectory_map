@@ -92,6 +92,19 @@ test('score is refused before completion and uses actual arrival positions, not 
   const score = await repository.getScore(game.id);
   const expected = scoreShape({ shape: demoChallenge.shape, points: game.pins.map(arrive), targetMeters: demoChallenge.targetMeters });
   assert.deepEqual(score, { gameId: game.id, logicVersion: scoringConfig.logicVersion, ...expected });
+  assert.equal(score.shape.roadAccuracy, null, 'no detour ratios, no road fit');
+});
+
+test('detour ratios from the plan feed the road fit; invalid ones are stored as null', async () => {
+  const { repository, payload } = await setup();
+  const ratios = payload.pins.map((_, index) => index === 0 ? 1.2 : 1);
+  let game = await repository.confirmPlan({ ...payload, detourRatios: ratios });
+  assert.deepEqual(game.detourRatios, ratios);
+  for (const pin of game.pins) game = await repository.checkIn({ gameId: game.id, userId: demoUser.id, pinId: pin.id, position: { ...pin, accuracy: 8, timestamp: now } });
+  const score = await repository.getScore(game.id);
+  assert.deepEqual(score.shape, scoreShape({ shape: demoChallenge.shape, points: game.pins, targetMeters: demoChallenge.targetMeters, detourRatios: ratios }).shape);
+  const other = await setup();
+  assert.equal((await other.repository.confirmPlan({ ...other.payload, detourRatios: [1, 1] })).detourRatios, null);
 });
 
 test('the challenge is drawn uniformly, fixed per team, and only by the leader', async () => {

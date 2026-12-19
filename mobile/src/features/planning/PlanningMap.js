@@ -6,6 +6,7 @@ import MapLayout from '../../map/MapLayout';
 import PlanConfirmationSheet from './PlanConfirmationSheet';
 import AssigneePicker from './AssigneePicker';
 import { useLocation } from '../../services/useLocation';
+import { useRoadOutline } from '../../services/useRoadOutline';
 import { useAsyncAction, useBack } from '../../hooks';
 import { assigneeLabel, formatKm, perimeterMeters, planError } from '../../domain.mjs';
 import PinBadge from '../../components/PinBadge';
@@ -24,13 +25,15 @@ export default function PlanningMap({ team, user, challenge, repository, locatio
   const [centerRequest, setCenterRequest] = useState(0);
   const pendingCenter = useRef(false);
   const pinSequence = useRef(0);
-  const [snapping, setSnapping] = useState(false);
+  // Starts true when the initial snap will run, so the outline never requests the unsnapped layout first.
+  const [snapping, setSnapping] = useState(() => typeof locationService.snapToRoads === 'function' && challenge.initialPins.length >= 2);
   const [picking, setPicking] = useState(null);
   const closeSheet = () => { setSheet(null); setPicking(null); };
   const [snapError, setSnapError] = useState('');
   const snapGeneration = useRef(0);
   const action = useAsyncAction();
   const location = useLocation(locationService, locating);
+  const outlinePath = useRoadOutline(locationService, pins, !snapping);
   const back = useCallback(() => { if (!action.busy) setSheet(current => current ? null : 'discard'); }, [action.busy]);
   useBack(back);
   useEffect(() => {
@@ -89,8 +92,8 @@ export default function PlanningMap({ team, user, challenge, repository, locatio
   }
   async function confirm() {
     const game = await action.run(async () => {
-      await locationService.validatePlan?.(pins);
-      return repository.confirmPlan({ teamId: team.id, userId: user.id, challenge, pins });
+      const road = await locationService.validatePlan?.(pins);
+      return repository.confirmPlan({ teamId: team.id, userId: user.id, challenge, pins, detourRatios: road?.detourRatios });
     });
     if (game) onConfirmed(game, location.permission?.status !== 'granted');
   }
@@ -100,7 +103,7 @@ export default function PlanningMap({ team, user, challenge, repository, locatio
     <MapLayout title="ピンを配置" onBack={back} onLocate={locate}
       right={<IconButton name="undo" label="元に戻す" onPress={undo} disabled={!history.length || action.busy || snapping} />}
       mapProps={{ pins, selectedPinId: selected, onSelectPin: id => setSelected(value => value === id ? null : id), onMapPress: tap, onMovePin: move,
-        region: challenge.initialRegion, position: location.position, centerRequest, editable: !action.busy && !snapping }}>
+        outlinePath, region: challenge.initialRegion, position: location.position, centerRequest, editable: !action.busy && !snapping }}>
       <View style={styles.row}><Text style={[textStyles.heading, styles.grow]}>{challenge.symbol} {challenge.name}</Text><View style={styles.badge}><Text style={textStyles.purple}>{pins.length} / {challenge.pinCount} ピン</Text></View></View>
       <Text style={textStyles.body}>{selected ? `ピン${selectedNumber}の移動先を地図で選んでください。` : pins.length < challenge.pinCount ? '地図をタップしてピンを追加してください。' : 'ピンは自動で道路上に置かれます。'}</Text>
       <Card style={styles.metrics}><View style={styles.metric}><Text style={textStyles.body}>図形の周長</Text><Text style={styles.distance}>{formatKm(perimeterMeters(pins))}</Text></View><View style={styles.metric}><Text style={textStyles.body}>目標距離</Text><Text style={styles.target}>{formatKm(challenge.targetMeters)}</Text></View></Card>
