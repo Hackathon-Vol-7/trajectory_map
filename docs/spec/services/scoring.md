@@ -35,9 +35,11 @@ DB・HTTP には依存しない純粋な計算処理とする。呼び出し側�
 | --- | --- | --- | --- |
 | `Shape` | 文字列 | お題の図形 | 2 章の値のどれか |
 | `Points` | 座標の配列 | 到達位置。**接続順**に並べる。最後の点と最初の点も結ぶ | 個数が図形の頂点数と一致すること |
-| `TargetDistanceM` | 小数 | チームが設定した目標距離（メートル） | 0 より大きいこと |
+| `TargetMeters` | 小数 | チームが設定した目標距離（メートル）。アプリの `targetMeters` | 0 より大きいこと |
 
-座標は `Lat`（緯度、-90〜90）と `Lng`（経度、-180〜180）を持つ。
+座標は `geo.Point` で、`Latitude`（緯度、-90〜90）と `Longitude`（経度、-180〜180）を持つ。
+名前はアプリ側（`mobile/src/domain.mjs`、`docs/spec/models/team-game.md`）にそろえる。Go の決まりで先頭だけ大文字にする（`latitude` → `Latitude`）。
+
 
 採点にはピンの計画位置ではなく、**チェックイン時の実際の到達位置**を使う。
 
@@ -45,7 +47,7 @@ DB・HTTP には依存しない純粋な計算処理とする。呼び出し側�
 
 ### 4.1 辺の長さ
 
-隣り合う点どうし（最後の点 → 最初の点を含む）の距離を、ハバーサイン式（地球半径 6,371,000m）で求める。
+隣り合う点どうし（最後の点 → 最初の点を含む）の距離を、`geo.DistanceMeters`（ハバーサイン式、地球半径 6,371,000m）で求める。
 周の長さ = すべての辺の長さの合計。
 
 ### 4.2 内角
@@ -105,13 +107,13 @@ DB・HTTP には依存しない純粋な計算処理とする。呼び出し側�
 | `Shape.AngleAccuracy` | 角度の正確さ（0〜100） |
 | `Shape.SideAccuracy` | 辺の正確さ（0〜100） |
 | `Shape.AnglesDeg` | 各頂点の内角（度）。入力の点と同じ順 |
-| `Shape.SideLengthsM` | 各辺の長さ（m）。i 番目は点 i → 点 i+1（最後は最後の点 → 最初の点） |
+| `Shape.SideLengthsMeters` | 各辺の長さ（m）。i 番目は点 i → 点 i+1（最後は最後の点 → 最初の点） |
 | `Distance.Points` | 距離の点（0〜30） |
 | `Distance.Accuracy` | 距離の正確さ（0〜100） |
-| `Distance.PerimeterM` | 周の長さ（m） |
-| `Distance.TargetM` | 目標距離（m） |
+| `Distance.PerimeterMeters` | 周の長さ（m） |
+| `Distance.TargetMeters` | 目標距離（m） |
 
-`AnglesDeg` と `SideLengthsM` は、結果画面で「どの角・どの辺がずれているか」を表示するために使う。
+`AnglesDeg` と `SideLengthsMeters` は、結果画面で「どの角・どの辺がずれているか」を表示するために使う。
 
 ## 6. エラー
 

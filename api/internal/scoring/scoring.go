@@ -5,13 +5,12 @@ package scoring
 import (
 	"errors"
 	"math"
+
+	"track-mapping/api/internal/geo"
 )
 
-// earthRadiusM は地球の半径（メートル）。
-const earthRadiusM = 6371000.0
-
-// minSideLengthM より短い辺があると、図形として採点できないとみなす。
-const minSideLengthM = 1.0
+// minSideLengthMeters より短い辺があると、図形として採点できないとみなす。
+const minSideLengthMeters = 1.0
 
 // Shape はお題の図形の種類。
 type Shape string
@@ -65,17 +64,11 @@ var (
 	ErrDegenerateShape   = errors.New("scoring: side is too short")
 )
 
-// Point は緯度・経度。
-type Point struct {
-	Lat float64
-	Lng float64
-}
-
 // Input は採点の入力。Points は接続順に並べる。
 type Input struct {
-	Shape           Shape
-	Points          []Point
-	TargetDistanceM float64
+	Shape        Shape
+	Points       []geo.Point
+	TargetMeters float64
 }
 
 // Config は採点の係数と配点。
@@ -100,20 +93,20 @@ func DefaultConfig() Config {
 
 // ShapeResult は形の採点の内訳。
 type ShapeResult struct {
-	Points        float64
-	Accuracy      float64
-	AngleAccuracy float64
-	SideAccuracy  float64
-	AnglesDeg     []float64
-	SideLengthsM  []float64
+	Points            float64
+	Accuracy          float64
+	AngleAccuracy     float64
+	SideAccuracy      float64
+	AnglesDeg         []float64
+	SideLengthsMeters []float64
 }
 
 // DistanceResult は距離の採点の内訳。
 type DistanceResult struct {
-	Points     float64
-	Accuracy   float64
-	PerimeterM float64
-	TargetM    float64
+	Points          float64
+	Accuracy        float64
+	PerimeterMeters float64
+	TargetMeters    float64
 }
 
 // Result は採点結果。
@@ -132,18 +125,18 @@ func Score(in Input, cfg Config) (Result, error) {
 	if len(in.Points) != len(spec.angles) {
 		return Result{}, ErrPointCount
 	}
-	if !(in.TargetDistanceM > 0) || math.IsInf(in.TargetDistanceM, 0) {
+	if !(in.TargetMeters > 0) || math.IsInf(in.TargetMeters, 0) {
 		return Result{}, ErrInvalidTarget
 	}
 	for _, p := range in.Points {
-		if !validPoint(p) {
+		if !geo.IsCoordinate(p) {
 			return Result{}, ErrInvalidCoordinate
 		}
 	}
 
 	sides := sideLengths(in.Points)
 	for _, s := range sides {
-		if s < minSideLengthM {
+		if s < minSideLengthMeters {
 			return Result{}, ErrDegenerateShape
 		}
 	}
@@ -171,31 +164,27 @@ func Score(in Input, cfg Config) (Result, error) {
 	}
 
 	// 距離の正確さ
-	diffRate := math.Abs(perimeter-in.TargetDistanceM) / in.TargetDistanceM
+	diffRate := math.Abs(perimeter-in.TargetMeters) / in.TargetMeters
 	distAcc := clamp(100 - diffRate*100*cfg.DistancePenaltyRatio)
 	distPoints := distAcc * cfg.DistanceMaxPoints / 100
 
 	return Result{
 		Total: round1(shapePoints + distPoints),
 		Shape: ShapeResult{
-			Points:        round1(shapePoints),
-			Accuracy:      round1(shapeAcc),
-			AngleAccuracy: round1(angleAcc),
-			SideAccuracy:  round1(sideAcc),
-			AnglesDeg:     roundAll(angles),
-			SideLengthsM:  roundAll(sides),
+			Points:            round1(shapePoints),
+			Accuracy:          round1(shapeAcc),
+			AngleAccuracy:     round1(angleAcc),
+			SideAccuracy:      round1(sideAcc),
+			AnglesDeg:         roundAll(angles),
+			SideLengthsMeters: roundAll(sides),
 		},
 		Distance: DistanceResult{
-			Points:     round1(distPoints),
-			Accuracy:   round1(distAcc),
-			PerimeterM: round1(perimeter),
-			TargetM:    round1(in.TargetDistanceM),
+			Points:          round1(distPoints),
+			Accuracy:        round1(distAcc),
+			PerimeterMeters: round1(perimeter),
+			TargetMeters:    round1(in.TargetMeters),
 		},
 	}, nil
-}
-
-func validPoint(p Point) bool {
-	return p.Lat >= -90 && p.Lat <= 90 && p.Lng >= -180 && p.Lng <= 180
 }
 
 // compareShape は、入力の点 start を理想の図形の頂点 0 に重ねたときの
@@ -227,40 +216,30 @@ func compareShape(angles, sides []float64, spec shapeSpec, start int, reverse bo
 }
 
 // sideLengths は各辺の長さ（m）を返す。i 番目は点 i → 点 i+1（最後は最初の点へ戻る）。
-func sideLengths(pts []Point) []float64 {
+func sideLengths(pts []geo.Point) []float64 {
 	sides := make([]float64, len(pts))
 	for i := range pts {
-		sides[i] = haversineM(pts[i], pts[(i+1)%len(pts)])
+		sides[i] = geo.DistanceMeters(pts[i], pts[(i+1)%len(pts)])
 	}
 	return sides
 }
 
-// haversineM は 2 点間の距離（m）をハバーサイン式で求める。
-func haversineM(a, b Point) float64 {
-	lat1, lat2 := toRad(a.Lat), toRad(b.Lat)
-	dLat := lat2 - lat1
-	dLng := toRad(b.Lng - a.Lng)
-	h := math.Sin(dLat/2)*math.Sin(dLat/2) +
-		math.Cos(lat1)*math.Cos(lat2)*math.Sin(dLng/2)*math.Sin(dLng/2)
-	return 2 * earthRadiusM * math.Asin(math.Min(1, math.Sqrt(h)))
-}
-
 // interiorAngles は各頂点の内角（度）を返す。点は平面座標（m）に変換してから計算する。
-func interiorAngles(pts []Point) []float64 {
+func interiorAngles(pts []geo.Point) []float64 {
 	var latSum, lngSum float64
 	for _, p := range pts {
-		latSum += p.Lat
-		lngSum += p.Lng
+		latSum += p.Latitude
+		lngSum += p.Longitude
 	}
 	n := float64(len(pts))
 	lat0, lng0 := latSum/n, lngSum/n
-	cosLat0 := math.Cos(toRad(lat0))
+	cosLat0 := math.Cos(geo.ToRadians(lat0))
 
 	xs := make([]float64, len(pts))
 	ys := make([]float64, len(pts))
 	for i, p := range pts {
-		xs[i] = toRad(p.Lng-lng0) * cosLat0 * earthRadiusM
-		ys[i] = toRad(p.Lat-lat0) * earthRadiusM
+		xs[i] = geo.ToRadians(p.Longitude-lng0) * cosLat0 * geo.EarthRadiusMeters
+		ys[i] = geo.ToRadians(p.Latitude-lat0) * geo.EarthRadiusMeters
 	}
 
 	angles := make([]float64, len(pts))
@@ -274,8 +253,6 @@ func interiorAngles(pts []Point) []float64 {
 	}
 	return angles
 }
-
-func toRad(deg float64) float64 { return deg * math.Pi / 180 }
 
 func clamp(v float64) float64 { return math.Max(0, math.Min(100, v)) }
 

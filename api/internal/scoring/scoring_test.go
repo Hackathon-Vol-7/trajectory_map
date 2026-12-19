@@ -4,14 +4,16 @@ import (
 	"errors"
 	"math"
 	"testing"
+
+	"track-mapping/api/internal/geo"
 )
 
 // 東京駅付近を基準に、東へ dx m・北へ dy m 進んだ地点を返す。
-func offset(dx, dy float64) Point {
+func offset(dx, dy float64) geo.Point {
 	const baseLat, baseLng = 35.681236, 139.767125
-	lat := baseLat + dy/earthRadiusM*180/math.Pi
-	lng := baseLng + dx/(earthRadiusM*math.Cos(baseLat*math.Pi/180))*180/math.Pi
-	return Point{Lat: lat, Lng: lng}
+	lat := baseLat + dy/geo.EarthRadiusMeters*180/math.Pi
+	lng := baseLng + dx/(geo.EarthRadiusMeters*math.Cos(baseLat*math.Pi/180))*180/math.Pi
+	return geo.Point{Latitude: lat, Longitude: lng}
 }
 
 func near(t *testing.T, name string, got, want, tol float64) {
@@ -23,16 +25,16 @@ func near(t *testing.T, name string, got, want, tol float64) {
 
 func TestScorePerfectSquare(t *testing.T) {
 	in := Input{
-		Shape:           ShapeSquare,
-		Points:          []Point{offset(0, 0), offset(500, 0), offset(500, 500), offset(0, 500)},
-		TargetDistanceM: 2000,
+		Shape:        ShapeSquare,
+		Points:       []geo.Point{offset(0, 0), offset(500, 0), offset(500, 500), offset(0, 500)},
+		TargetMeters: 2000,
 	}
 	got, err := Score(in, DefaultConfig())
 	if err != nil {
 		t.Fatal(err)
 	}
 	near(t, "Total", got.Total, 100, 0.5)
-	near(t, "PerimeterM", got.Distance.PerimeterM, 2000, 1)
+	near(t, "PerimeterMeters", got.Distance.PerimeterMeters, 2000, 1)
 	for _, a := range got.Shape.AnglesDeg {
 		near(t, "AnglesDeg", a, 90, 0.2)
 	}
@@ -41,9 +43,9 @@ func TestScorePerfectSquare(t *testing.T) {
 func TestScorePerfectTriangle(t *testing.T) {
 	h := 600 * math.Sqrt(3) / 2
 	in := Input{
-		Shape:           ShapeTriangle,
-		Points:          []Point{offset(0, 0), offset(600, 0), offset(300, h)},
-		TargetDistanceM: 1800,
+		Shape:        ShapeTriangle,
+		Points:       []geo.Point{offset(0, 0), offset(600, 0), offset(300, h)},
+		TargetMeters: 1800,
 	}
 	got, err := Score(in, DefaultConfig())
 	if err != nil {
@@ -55,9 +57,9 @@ func TestScorePerfectTriangle(t *testing.T) {
 // 500m×400m の長方形: 角度は完璧、辺の比 1.25、周 1800m（目標 2000m から 10% 不足）。
 func TestScoreRectangleBreakdown(t *testing.T) {
 	in := Input{
-		Shape:           ShapeSquare,
-		Points:          []Point{offset(0, 0), offset(500, 0), offset(500, 400), offset(0, 400)},
-		TargetDistanceM: 2000,
+		Shape:        ShapeSquare,
+		Points:       []geo.Point{offset(0, 0), offset(500, 0), offset(500, 400), offset(0, 400)},
+		TargetMeters: 2000,
 	}
 	got, err := Score(in, DefaultConfig())
 	if err != nil {
@@ -69,19 +71,19 @@ func TestScoreRectangleBreakdown(t *testing.T) {
 	near(t, "Distance.Accuracy", got.Distance.Accuracy, 90, 0.5)
 	near(t, "Distance.Points", got.Distance.Points, 27, 0.5)
 	near(t, "Total", got.Total, 88.25, 0.5)
-	if len(got.Shape.SideLengthsM) != 4 {
-		t.Fatalf("SideLengthsM has %d items, want 4", len(got.Shape.SideLengthsM))
+	if len(got.Shape.SideLengthsMeters) != 4 {
+		t.Fatalf("SideLengthsMeters has %d items, want 4", len(got.Shape.SideLengthsMeters))
 	}
-	near(t, "SideLengthsM[0]", got.Shape.SideLengthsM[0], 500, 1)
-	near(t, "SideLengthsM[1]", got.Shape.SideLengthsM[1], 400, 1)
+	near(t, "SideLengthsMeters[0]", got.Shape.SideLengthsMeters[0], 500, 1)
+	near(t, "SideLengthsMeters[1]", got.Shape.SideLengthsMeters[1], 400, 1)
 }
 
 // 接続順が交差した「8 の字」は内角が 45° になり、角度の点が大きく下がる。
 func TestScoreCrossedOrderIsPenalized(t *testing.T) {
 	in := Input{
-		Shape:           ShapeSquare,
-		Points:          []Point{offset(0, 0), offset(500, 500), offset(500, 0), offset(0, 500)},
-		TargetDistanceM: 2000,
+		Shape:        ShapeSquare,
+		Points:       []geo.Point{offset(0, 0), offset(500, 500), offset(500, 0), offset(0, 500)},
+		TargetMeters: 2000,
 	}
 	got, err := Score(in, DefaultConfig())
 	if err != nil {
@@ -92,9 +94,9 @@ func TestScoreCrossedOrderIsPenalized(t *testing.T) {
 
 func TestScoreDistanceFarOffIsZero(t *testing.T) {
 	in := Input{
-		Shape:           ShapeSquare,
-		Points:          []Point{offset(0, 0), offset(500, 0), offset(500, 500), offset(0, 500)},
-		TargetDistanceM: 500,
+		Shape:        ShapeSquare,
+		Points:       []geo.Point{offset(0, 0), offset(500, 0), offset(500, 500), offset(0, 500)},
+		TargetMeters: 500,
 	}
 	got, err := Score(in, DefaultConfig())
 	if err != nil {
@@ -107,9 +109,9 @@ func TestScoreDistanceFarOffIsZero(t *testing.T) {
 
 func TestScoreUsesConfig(t *testing.T) {
 	in := Input{
-		Shape:           ShapeSquare,
-		Points:          []Point{offset(0, 0), offset(500, 0), offset(500, 500), offset(0, 500)},
-		TargetDistanceM: 2000,
+		Shape:        ShapeSquare,
+		Points:       []geo.Point{offset(0, 0), offset(500, 0), offset(500, 500), offset(0, 500)},
+		TargetMeters: 2000,
 	}
 	cfg := DefaultConfig()
 	cfg.ShapeMaxPoints = 50
@@ -123,8 +125,8 @@ func TestScoreUsesConfig(t *testing.T) {
 }
 
 // 半径 r m の円に内接する正 n 角形の頂点を、反時計回りに返す。
-func polygon(n int, r float64) []Point {
-	pts := make([]Point, n)
+func polygon(n int, r float64) []geo.Point {
+	pts := make([]geo.Point, n)
 	for i := range n {
 		theta := 2 * math.Pi * float64(i) / float64(n)
 		pts[i] = offset(r*math.Cos(theta), r*math.Sin(theta))
@@ -132,7 +134,7 @@ func polygon(n int, r float64) []Point {
 	return pts
 }
 
-func perimeterOf(pts []Point) float64 {
+func perimeterOf(pts []geo.Point) float64 {
 	var sum float64
 	for _, s := range sideLengths(pts) {
 		sum += s
@@ -147,20 +149,20 @@ func TestScorePerfectShapes(t *testing.T) {
 	tests := []struct {
 		name   string
 		shape  Shape
-		points []Point
+		points []geo.Point
 	}{
 		{"pentagon", ShapePentagon, pent},
 		{"hexagon", ShapeHexagon, polygon(6, 400)},
-		{"star (one stroke)", ShapeStar, []Point{pent[0], pent[2], pent[4], pent[1], pent[3]}},
-		{"rectangle", ShapeRectangle, []Point{offset(0, 0), offset(1000, 0), offset(1000, 500), offset(0, 500)}},
-		{"rectangle starting at short side", ShapeRectangle, []Point{offset(1000, 0), offset(1000, 500), offset(0, 500), offset(0, 0)}},
-		{"rectangle reversed", ShapeRectangle, []Point{offset(0, 0), offset(0, 500), offset(1000, 500), offset(1000, 0)}},
-		{"rhombus", ShapeRhombus, []Point{offset(0, 0), offset(600, 0), offset(900, 600*math.Sqrt(3)/2), offset(300, 600*math.Sqrt(3)/2)}},
-		{"rhombus starting at wide angle", ShapeRhombus, []Point{offset(600, 0), offset(900, 600*math.Sqrt(3)/2), offset(300, 600*math.Sqrt(3)/2), offset(0, 0)}},
+		{"star (one stroke)", ShapeStar, []geo.Point{pent[0], pent[2], pent[4], pent[1], pent[3]}},
+		{"rectangle", ShapeRectangle, []geo.Point{offset(0, 0), offset(1000, 0), offset(1000, 500), offset(0, 500)}},
+		{"rectangle starting at short side", ShapeRectangle, []geo.Point{offset(1000, 0), offset(1000, 500), offset(0, 500), offset(0, 0)}},
+		{"rectangle reversed", ShapeRectangle, []geo.Point{offset(0, 0), offset(0, 500), offset(1000, 500), offset(1000, 0)}},
+		{"rhombus", ShapeRhombus, []geo.Point{offset(0, 0), offset(600, 0), offset(900, 600*math.Sqrt(3)/2), offset(300, 600*math.Sqrt(3)/2)}},
+		{"rhombus starting at wide angle", ShapeRhombus, []geo.Point{offset(600, 0), offset(900, 600*math.Sqrt(3)/2), offset(300, 600*math.Sqrt(3)/2), offset(0, 0)}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			in := Input{Shape: tt.shape, Points: tt.points, TargetDistanceM: perimeterOf(tt.points)}
+			in := Input{Shape: tt.shape, Points: tt.points, TargetMeters: perimeterOf(tt.points)}
 			got, err := Score(in, DefaultConfig())
 			if err != nil {
 				t.Fatal(err)
@@ -173,7 +175,7 @@ func TestScorePerfectShapes(t *testing.T) {
 // 星のお題で、五角形の順番に歩いてしまうと角度の点が大きく下がる（108° vs 36°）。
 func TestScoreStarInPentagonOrderIsPenalized(t *testing.T) {
 	pent := polygon(5, 400)
-	got, err := Score(Input{Shape: ShapeStar, Points: pent, TargetDistanceM: 2000}, DefaultConfig())
+	got, err := Score(Input{Shape: ShapeStar, Points: pent, TargetMeters: 2000}, DefaultConfig())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,8 +186,8 @@ func TestScoreStarInPentagonOrderIsPenalized(t *testing.T) {
 
 // 長方形（2:1）のお題に正方形を描くと、辺の点が下がる。
 func TestScoreSquareForRectangleIsPenalized(t *testing.T) {
-	square := []Point{offset(0, 0), offset(500, 0), offset(500, 500), offset(0, 500)}
-	got, err := Score(Input{Shape: ShapeRectangle, Points: square, TargetDistanceM: 2000}, DefaultConfig())
+	square := []geo.Point{offset(0, 0), offset(500, 0), offset(500, 500), offset(0, 500)}
+	got, err := Score(Input{Shape: ShapeRectangle, Points: square, TargetMeters: 2000}, DefaultConfig())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,19 +196,19 @@ func TestScoreSquareForRectangleIsPenalized(t *testing.T) {
 }
 
 func TestScoreErrors(t *testing.T) {
-	square := []Point{offset(0, 0), offset(500, 0), offset(500, 500), offset(0, 500)}
+	square := []geo.Point{offset(0, 0), offset(500, 0), offset(500, 500), offset(0, 500)}
 	tests := []struct {
 		name string
 		in   Input
 		want error
 	}{
-		{"unknown shape", Input{Shape: "heart", Points: square, TargetDistanceM: 2000}, ErrUnknownShape},
-		{"too few points", Input{Shape: ShapeSquare, Points: square[:3], TargetDistanceM: 2000}, ErrPointCount},
-		{"zero target", Input{Shape: ShapeSquare, Points: square, TargetDistanceM: 0}, ErrInvalidTarget},
-		{"NaN target", Input{Shape: ShapeSquare, Points: square, TargetDistanceM: math.NaN()}, ErrInvalidTarget},
-		{"lat out of range", Input{Shape: ShapeTriangle, Points: []Point{{Lat: 91, Lng: 0}, square[1], square[2]}, TargetDistanceM: 2000}, ErrInvalidCoordinate},
-		{"NaN lng", Input{Shape: ShapeTriangle, Points: []Point{{Lat: 35, Lng: math.NaN()}, square[1], square[2]}, TargetDistanceM: 2000}, ErrInvalidCoordinate},
-		{"duplicate pin", Input{Shape: ShapeTriangle, Points: []Point{square[0], square[0], square[2]}, TargetDistanceM: 2000}, ErrDegenerateShape},
+		{"unknown shape", Input{Shape: "heart", Points: square, TargetMeters: 2000}, ErrUnknownShape},
+		{"too few points", Input{Shape: ShapeSquare, Points: square[:3], TargetMeters: 2000}, ErrPointCount},
+		{"zero target", Input{Shape: ShapeSquare, Points: square, TargetMeters: 0}, ErrInvalidTarget},
+		{"NaN target", Input{Shape: ShapeSquare, Points: square, TargetMeters: math.NaN()}, ErrInvalidTarget},
+		{"latitude out of range", Input{Shape: ShapeTriangle, Points: []geo.Point{{Latitude: 91, Longitude: 0}, square[1], square[2]}, TargetMeters: 2000}, ErrInvalidCoordinate},
+		{"NaN longitude", Input{Shape: ShapeTriangle, Points: []geo.Point{{Latitude: 35, Longitude: math.NaN()}, square[1], square[2]}, TargetMeters: 2000}, ErrInvalidCoordinate},
+		{"duplicate pin", Input{Shape: ShapeTriangle, Points: []geo.Point{square[0], square[0], square[2]}, TargetMeters: 2000}, ErrDegenerateShape},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -1,30 +1,32 @@
 // Package geo は緯度・経度の共通処理をまとめる。
+// 名前はアプリ側（mobile/src/domain.mjs）にそろえる。
 package geo
 
 import "math"
 
-// EarthRadiusM は地球の半径（メートル）。
-const EarthRadiusM = 6371000.0
+// EarthRadiusMeters は地球の半径（メートル）。アプリの EARTH_RADIUS_METERS と同じ値。
+const EarthRadiusMeters = 6371000.0
 
 // Point は緯度・経度。
 type Point struct {
-	Lat float64
-	Lng float64
+	Latitude  float64
+	Longitude float64
 }
 
-// Valid は緯度・経度が範囲内なら true を返す。NaN は false。
-func (p Point) Valid() bool {
-	return p.Lat >= -90 && p.Lat <= 90 && p.Lng >= -180 && p.Lng <= 180
+// IsCoordinate は緯度・経度が範囲内なら true を返す。NaN は false。アプリの isCoordinate と同じ。
+func IsCoordinate(p Point) bool {
+	return p.Latitude >= -90 && p.Latitude <= 90 && p.Longitude >= -180 && p.Longitude <= 180
 }
 
-// DistanceM は 2 点間の距離（m）をハバーサイン式で求める。
-func DistanceM(a, b Point) float64 {
-	lat1, lat2 := toRad(a.Lat), toRad(b.Lat)
+// DistanceMeters は 2 点間の距離（m）をハバーサイン式で求める。アプリの distanceMeters と同じ。
+func DistanceMeters(a, b Point) float64 {
+	lat1, lat2 := ToRadians(a.Latitude), ToRadians(b.Latitude)
 	dLat := lat2 - lat1
-	dLng := toRad(b.Lng - a.Lng)
+	dLng := ToRadians(b.Longitude - a.Longitude)
 	h := math.Sin(dLat/2)*math.Sin(dLat/2) +
 		math.Cos(lat1)*math.Cos(lat2)*math.Sin(dLng/2)*math.Sin(dLng/2)
-	return 2 * EarthRadiusM * math.Asin(math.Min(1, math.Sqrt(h)))
+	return 2 * EarthRadiusMeters * math.Asin(math.Min(1, math.Sqrt(h)))
 }
 
-func toRad(deg float64) float64 { return deg * math.Pi / 180 }
+// ToRadians は度をラジアンに変換する。
+func ToRadians(deg float64) float64 { return deg * math.Pi / 180 }
