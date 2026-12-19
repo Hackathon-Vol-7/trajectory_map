@@ -65,3 +65,24 @@ export const scoringConfig = Object.freeze({
   distanceMaxPoints: 30,
   minSideLengthMeters: 1,
 });
+
+// Preview challenge catalog (docs/spec/services/challenge-catalog.md). pinCount comes from scoring shapeSpecs.
+const previewPeriod = { startsOn: '2026-12-15', endsOn: '2026-12-31' };
+export const challengeCatalog = Object.freeze([
+  { id: 'ch-triangle', shape: 'triangle', name: '三角形を描こう', symbol: '▲', difficulty: 'かんたん', ...previewPeriod },
+  { id: 'ch-square', shape: 'square', name: '四角形を描こう', symbol: '■', difficulty: 'かんたん', ...previewPeriod },
+  { id: 'ch-rectangle', shape: 'rectangle', name: '長方形を描こう', symbol: '▬', difficulty: 'ふつう', ...previewPeriod },
+  { id: 'ch-rhombus', shape: 'rhombus', name: 'ひし形を描こう', symbol: '◆', difficulty: 'ふつう', ...previewPeriod },
+  { id: 'ch-pentagon', shape: 'pentagon', name: '五角形を描こう', symbol: '⬟', difficulty: 'ふつう', ...previewPeriod },
+  { id: 'ch-hexagon', shape: 'hexagon', name: '六角形を描こう', symbol: '⬢', difficulty: 'むずかしい', ...previewPeriod },
+  { id: 'ch-star', shape: 'star', name: '星を描こう', symbol: '★', difficulty: 'むずかしい', ...previewPeriod },
+].map(entry => Object.freeze(entry)));
+
+export const challengeConfig = Object.freeze({
+  areaName: '代々木公園',
+  center: Object.freeze({ latitude: 35.6735, longitude: 139.6935 }),
+  distanceOptions: Object.freeze([1000, 2000, 3000]),
+  defaultDistance: 1000,
+  regionPadding: 1.6,
+  minRegionDelta: 0.004,
+});

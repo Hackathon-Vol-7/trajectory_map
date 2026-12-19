@@ -4,7 +4,7 @@ import { Platform, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import TeamMapFlow from './src/TeamMapFlow';
 import { createMockRepository } from './src/repositories/mockRepository.mjs';
-import { demoChallenge, demoUser } from './src/config.mjs';
+import { challengeConfig, demoUser } from './src/config.mjs';
 import { createWalkingRouter } from './src/services/walkingRoute.mjs';
 import { createMockLocationService } from './src/services/mockLocation.mjs';
 import { colors } from './src/theme';
@@ -17,7 +17,6 @@ export default function App() {
   useEffect(() => () => simulation.dispose(), [simulation]);
   const [completed, setCompleted] = useState(false);
   const [showSplash, setShowSplash] = useState(true);
-  const chooseChallenge = useCallback(async () => demoChallenge, []);
   const onComplete = useCallback(async () => { setCompleted(true); }, []);
   if (showSplash) {
     return <LaunchSplash onFinish={() => setShowSplash(false)} />;
@@ -26,8 +25,8 @@ export default function App() {
     <View style={styles.viewport}>
       <SafeAreaView edges={['top']} style={styles.app}>
         <StatusBar style="dark" />
-        <Text style={styles.preview} accessibilityLiveRegion="polite">{completed ? 'プレビュー · 全地点の到達を確認しました' : `模擬散歩プレビュー · ${demoChallenge.locationName} · GPS不要`}</Text>
-        <TeamMapFlow user={demoUser} repository={repository} locationService={simulation} simulation={simulation} onChooseChallenge={chooseChallenge} onComplete={onComplete} />
+        <Text style={styles.preview} accessibilityLiveRegion="polite">{completed ? 'プレビュー · 全地点の到達を確認しました' : `模擬散歩プレビュー · ${challengeConfig.areaName} · GPS不要`}</Text>
+        <TeamMapFlow user={demoUser} repository={repository} locationService={simulation} simulation={simulation} onComplete={onComplete} />
       </SafeAreaView>
     </View>
   </SafeAreaProvider>;

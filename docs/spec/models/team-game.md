@@ -8,6 +8,7 @@ JavaScriptのオブジェクトを用いる。距離はメートル、位置精�
 | Member | Userの各項目、`role` (`leader` / `member`) |
 | Team | `id`, `name`, `inviteCode`, `members` |
 | Pin | `id`, `latitude`, `longitude` |
+| ChallengeSummary | `id`, `shape`, `name`, `symbol`, `difficulty`（`かんたん` / `ふつう` / `むずかしい`）, `startsOn`, `endsOn`（`YYYY-MM-DD`） |
 | Challenge | `id`, `name`, `symbol`, `shape`, `pinCount`, `targetMeters`, `initialRegion`, `initialPins` |
 | Game | `id`, `teamId`, `challenge`, `pins`, `status` (`planning` / `active` / `completed`), `checkedPinIds` |
 | Position | `latitude`, `longitude`, `accuracy`, `timestamp` |
@@ -22,7 +23,7 @@ JavaScriptのオブジェクトを用いる。距離はメートル、位置精�
 - 位置が取得されていても、精度不明・古い測位・範囲外の場合はチェックイン不可。
 - 周長は球面上の直線距離の合計。地球半径6,371,000mを用い、小数を保持し表示時だけ丸める。
 - プレビュー設定: チーム名1〜24文字（前後空白除去後）、招待コード6桁の英大文字・数字、到達半径50m、精度50m以内、測位鮮度30秒以内。すべて設定ファイルから差し替える。本番ルールとして確定した値ではない。
-- プレビューの例題は星形（`shape: 'star'`）5ピン・目標1,000m。図形の辺が交差することを許容する。
+- お題一覧から選んだお題と目標距離で、計画用のChallengeを生成する（`../services/challenge-catalog.md` 4章）。`demoChallenge`（手配置の星形5ピン・目標1,000m）は模擬散歩の開始位置とテストで使う。図形の辺が交差することを許容する。
 - プレビューはメモリ内のみ。再起動でデータを消去する。
 
 自己レビュー: 95/100。単位・接続順・識別子・権限・暫定設定の適用範囲を定義。

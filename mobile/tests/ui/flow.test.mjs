@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { JSDOM, VirtualConsole } from 'jsdom';
-import { demoChallenge, rules, scoringConfig, simulationConfig } from '../../src/config.mjs';
+import { challengeCatalog, challengeConfig, demoChallenge, rules, scoringConfig, simulationConfig } from '../../src/config.mjs';
 
 // react-native-web Pressable applies new `disabled`/`onPress` in a passive effect, so a click
 // sent right after the DOM changes can hit the previous configuration. Let effects flush first.
@@ -65,7 +65,7 @@ async function launch(t) {
   dom.window.eval(code);
   const document = dom.window.document;
   const visible = element => !element.closest('[aria-hidden="true"]');
-  const button = label => [...document.querySelectorAll('[role="button"],button')].find(element => visible(element) && element.getAttribute('aria-label') === label);
+  const button = label => [...document.querySelectorAll('[role="button"],[role="radio"],button')].find(element => visible(element) && element.getAttribute('aria-label') === label);
   const text = () => document.body.textContent;
   const click = async label => {
     await eventually(() => button(label), `Button not found: ${label}; ${errors.join("; ")}; ${text().slice(-1200)}`);
@@ -112,7 +112,7 @@ test('join preview rejects invalid codes and joins once as a member', async t =>
   await app.click('このチームに参加する');
   await eventually(() => app.text().includes('参加メンバー 4人'));
   assert.ok(app.text().includes('リーダーが開始するまで'));
-  assert.equal(app.button('距離を設定する →'), undefined);
+  assert.equal(app.button('お題を選ぶ →'), undefined);
   assert.deepEqual(app.errors, []);
 });
 
@@ -125,7 +125,26 @@ test('create, edit, confirm, simulate walking, check in all pins and resume', as
   await eventually(() => app.text().includes('参加メンバー 1人'));
   await app.click('コピー');
   assert.match(app.clipboard(), /^[A-Z0-9]{6}$/);
-  await app.click('距離を設定する →');
+  await app.click('お題を選ぶ →');
+  await eventually(() => app.text().includes('どの形を描く？'));
+  for (const entry of challengeCatalog) assert.ok(app.button(`${entry.name}を選択`), `List shows ${entry.name}`);
+  assert.ok(app.text().includes('5頂点 · むずかしい · 12/15〜12/31'));
+  await app.click('四角形を描こうを選択');
+  await eventually(() => app.text().includes('頂点の数4個'));
+  await app.click('戻る');
+  await app.click('星を描こうを選択');
+  await eventually(() => app.text().includes('頂点の数5個'));
+  for (const label of ['難易度むずかしい', '開催期間12/15〜12/31', `エリア${challengeConfig.areaName}`, '採点方法', '安全のために']) {
+    assert.ok(app.text().includes(label), `Detail shows ${label}`);
+  }
+  const checked = label => app.button(`目標距離 ${label}`).getAttribute('aria-checked');
+  assert.equal(checked('1 km'), 'true');
+  await app.click('目標距離 3 km');
+  await eventually(() => checked('3 km') === 'true' && checked('1 km') === 'false');
+  await app.click('目標距離 1 km');
+  await eventually(() => checked('1 km') === 'true');
+  await app.click('この距離で計画する →');
+  await eventually(() => app.text().includes('5 / 5 ピン'));
   await app.click('地点を編集');
   await app.click('ピン5を削除');
   await app.click('地図に戻る');

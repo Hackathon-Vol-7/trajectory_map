@@ -28,6 +28,7 @@ track_mapping/
 │   │   ├── config.mjs                  # ルール値とデモデータ
 │   │   ├── domain.mjs                  # 検証・距離・到達判定などの純粋ロジック
 │   │   ├── scoring.mjs                 # 採点（api/internal/scoring の移植）
+│   │   ├── challenges.mjs              # お題の単位図形と計画用Challengeの生成
 │   │   ├── hooks.js                    # useAsyncAction / useBack / usePolling
 │   │   ├── theme.js                    # 色・タイポグラフィ
 │   │   ├── components/
@@ -36,8 +37,10 @@ track_mapping/
 │   │   │   ├── SimulationControls.js   # 模擬散歩の速度・歩行操作
 │   │   │   ├── Icon.js
 │   │   │   ├── LocationPermissionSheet.js
+│   │   │   ├── ShapeIcon.js            # お題の図形アイコン
 │   │   │   └── TeamIllustration.js
 │   │   ├── features/
+│   │   │   ├── challenge/              # ChallengeList / ChallengeDetail
 │   │   │   ├── team/                   # TeamEntry / TeamCreate / TeamJoin / TeamRoom / TeamPreview
 │   │   │   ├── planning/               # PlanningMap / PlanConfirmationSheet
 │   │   │   ├── checkin/                # CheckInMap
@@ -66,12 +69,12 @@ track_mapping/
 │   ├── frontend-plan.md                # チーム・地図・チェックインの設計計画
 │   ├── 地図アート対戦アプリ_要件定義書.docx
 │   └── spec/
-│       ├── components/                 # game-map / location-permission-sheet / plan-confirmation-sheet / shared-ui
+│       ├── components/                 # game-map / location-permission-sheet / plan-confirmation-sheet / shared-ui / shape-icon
 │       ├── models/                     # team-game
 │       ├── providers/                  # team-map-flow
 │       ├── repositories/               # team-game
-│       ├── screens/                    # team-entry / team-create / team-join / team-room / planning-map / checkin-map / game-result
-│       ├── services/                   # location / mock-walk / walking-route
+│       ├── screens/                    # team-entry / team-create / team-join / team-room / planning-map / checkin-map / game-result / challenge-list / challenge-detail
+│       ├── services/                   # location / mock-walk / walking-route / challenge-catalog / scoring / game-api など
 │       └── themes/                     # mobile
 ├── output/
 │   └── pdf/

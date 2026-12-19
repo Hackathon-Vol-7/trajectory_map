@@ -26,11 +26,10 @@ export default function TeamRoom({ initialTeam, user, repository, onBack, onChoo
   }
   async function start() {
     if (game) { onResume(game); return; }
-    const challenge = await action.run(() => onChooseChallenge(team));
-    if (challenge) onResume(null, challenge, team);
+    onChooseChallenge(team);
   }
   const footer = game || isLeader
-    ? <Button label={game ? 'チェックインを再開する' : '距離を設定する →'} onPress={start} busy={action.busy} disabled={polling.loading || Boolean(polling.error)} />
+    ? <Button label={game ? 'チェックインを再開する' : 'お題を選ぶ →'} onPress={start} busy={action.busy} disabled={polling.loading || Boolean(polling.error)} />
     : <View style={styles.wait}><Text style={[textStyles.body, { textAlign: 'center' }]}>リーダーが開始するまでお待ちください</Text></View>;
   return <Screen title="チームルーム" onBack={back} footer={footer}>
     <View style={styles.intro}><Text style={textStyles.title}>{team.name}</Text><Text style={textStyles.body}>コードを送って、仲間を集めよう。</Text></View>

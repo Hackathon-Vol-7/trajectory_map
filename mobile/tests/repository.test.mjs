@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMockRepository } from '../src/repositories/mockRepository.mjs';
-import { demoChallenge, demoUser, scoringConfig } from '../src/config.mjs';
+import { challengeCatalog, demoChallenge, demoUser, scoringConfig } from '../src/config.mjs';
 import { scoreShape } from '../src/scoring.mjs';
 
 const now = 1_000_000;
@@ -90,4 +90,14 @@ test('score is refused before completion and uses actual arrival positions, not 
   const score = await repository.getScore(game.id);
   const expected = scoreShape({ shape: demoChallenge.shape, points: game.pins.map(arrive), targetMeters: demoChallenge.targetMeters });
   assert.deepEqual(score, { gameId: game.id, logicVersion: scoringConfig.logicVersion, ...expected });
+});
+
+test('challenge list is the catalog, copied so callers cannot change it', async () => {
+  const { repository } = await setup();
+  const list = await repository.listChallenges();
+  assert.deepEqual(list, JSON.parse(JSON.stringify(challengeCatalog)));
+  list[0].name = 'changed';
+  assert.notEqual((await repository.listChallenges())[0].name, 'changed');
+  const custom = createMockRepository({ challenges: [challengeCatalog[6]] });
+  assert.deepEqual((await custom.listChallenges()).map(entry => entry.id), ['ch-star']);
 });

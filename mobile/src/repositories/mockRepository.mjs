@@ -1,10 +1,10 @@
-import { demoTeams, rules as defaultRules, scoringConfig } from '../config.mjs';
+import { challengeCatalog, demoTeams, rules as defaultRules, scoringConfig } from '../config.mjs';
 import { arrivalState, nameError, normalizeCode, planError, validCode } from '../domain.mjs';
 import { scoreShape } from '../scoring.mjs';
 
 const copy = value => JSON.parse(JSON.stringify(value));
 
-export function createMockRepository({ rules = defaultRules, now = Date.now, seedTeams = demoTeams } = {}) {
+export function createMockRepository({ rules = defaultRules, now = Date.now, seedTeams = demoTeams, challenges = challengeCatalog } = {}) {
   const teams = new Map(seedTeams.map(team => [team.id, copy(team)]));
   const games = new Map();
   // Private like a server table: gameId -> Map(pinId -> arrival coordinate). Never copied into Game.
@@ -53,6 +53,7 @@ export function createMockRepository({ rules = defaultRules, now = Date.now, see
       if (!team.members.some(member => member.id === user.id)) team.members.push({ ...user, role: 'member' });
       return copy(team);
     },
+    async listChallenges() { return copy(challenges); },
     async getTeam(id) { return copy(teamById(id)); },
     async getGameForTeam(teamId) {
       teamById(teamId);

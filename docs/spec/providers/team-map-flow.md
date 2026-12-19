@@ -1,12 +1,12 @@
 # チーム・地図フローの接続
 
-`TeamMapFlow` は `user`、`repository`、`locationService`、`onExit`、`onChooseChallenge`、`onComplete` を受け取る。
+`TeamMapFlow` は `user`、`repository`、`locationService`、`onExit`、`onComplete`、任意の `simulation` を受け取る。
 
 - `user` は認証済みユーザー情報。認証UIやトークン保持を再実装しない。
 - 初期画面はTeamEntry。作成・参加成功後はTeamRoomへ進む。
-- `onChooseChallenge(team)` は非同期でChallengeまたはnullを返す。nullはキャンセルとしてルームに残る。
+- お題はフロー内で選ぶ。チームルーム →（リーダーの「お題を選ぶ →」）お題一覧（`../screens/challenge-list.md`）→ お題詳細（`../screens/challenge-detail.md`）→ 計画マップ。お題詳細の戻るは一覧、一覧の戻るはチームルーム。計画マップの戻る（破棄確認後）はチームルーム。
 - `onComplete(game)` はcompletedを確認したゲームを渡す。同じゲームの自動コールバックは一度だけ。画面に明示的な再表示ボタンを残す。
-- Appは開発用の組み立て例。サンプルユーザー、メモリRepository、星形Challengeを注入する。認証・ホーム・お題画面は作らない。
+- Appは開発用の組み立て例。サンプルユーザーとメモリRepositoryを注入する。認証・ホーム画面は作らない。
 - 「結果を見る →」で `onComplete(game)` が成功したら、フロー内の結果画面（`../screens/game-result.md`）へ遷移し、`repository` を渡す。`simulation` がある場合は、その歩行済み経路を `walkedPath` として渡す。結果画面の戻るはチームルーム。
 - 開発用の固定データであることを、App外枠の細い「プレビュー」表示で区別する。
 - `onExit` がない場合は入口の戻るボタンを表示しない。統合時はホームへの遷移を注入する。
