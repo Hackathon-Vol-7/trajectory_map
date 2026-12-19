@@ -5,6 +5,7 @@ import MapLayout from '../../map/MapLayout';
 import { useBack } from '../../hooks';
 import { formatKm, pathMeters } from '../../domain.mjs';
 import { scoringConfig } from '../../config.mjs';
+import Avatar from '../../components/Avatar';
 import { colors } from '../../theme';
 
 function Row({ label, value, child = false }) {
@@ -50,18 +51,37 @@ function ScoreCard({ repository, gameId }) {
   </View>;
 }
 
-export default function GameResult({ game, team, repository, walkedPath, onBack }) {
+export default function GameResult({ game, team, user, repository, walkedPath, teammateTrails = [], onBack }) {
   useBack(onBack);
   const { challenge, pins } = game;
   const walked = Array.isArray(walkedPath) && walkedPath.length > 1 ? walkedPath : null;
+  const mates = teammateTrails.filter(mate => mate.trail.length > 1)
+    .map(mate => ({ id: mate.id, name: mate.name, color: colors[mate.color] ?? colors.mint, position: null, trail: mate.trail }));
+  const checker = pin => {
+    const id = game.checkedBy?.[pin.id];
+    if (id === user.id) return { name: 'あなた', color: user.color };
+    const member = team.members.find(item => item.id === id);
+    return member ? { name: member.name, color: member.color } : { name: '不明', color: null };
+  };
   return <MapLayout title="結果" onBack={onBack}
-    mapProps={{ pins, checkedPinIds: game.checkedPinIds, walkedPath: walked ?? undefined, region: challenge.initialRegion, editable: false }}>
+    mapProps={{ pins, checkedPinIds: game.checkedPinIds, walkedPath: walked ?? undefined, teammates: mates, region: challenge.initialRegion, editable: false }}>
     <View style={styles.heading}>
       <Text style={[textStyles.heading, styles.grow]}>{`${challenge.symbol} ${challenge.name} 完成！`}</Text>
       <Text style={textStyles.purple}>{game.checkedPinIds.length} / {pins.length}</Text>
     </View>
     <Text style={textStyles.body}>{`チーム ${team.name}`}</Text>
     <ScoreCard repository={repository} gameId={game.id} />
+    <View style={styles.checkers}>
+      <Text style={textStyles.label}>チェックインした人</Text>
+      {pins.map((pin, index) => {
+        const person = checker(pin);
+        return <View key={pin.id} style={styles.checker} accessible accessibilityLabel={`ピン${index + 1} ${person.name}`}>
+          <Text style={[textStyles.body, styles.pinLabel]}>{`ピン${index + 1}`}</Text>
+          {person.color && <Avatar color={person.color} size={20} />}
+          <Text style={textStyles.label}>{person.name}</Text>
+        </View>;
+      })}
+    </View>
     {walked && <Row label="歩いた距離" value={formatKm(pathMeters(walked))} />}
     <Text style={styles.notice}>プレビューの採点は端末内で計算しています</Text>
     <Button label="チームルームに戻る" onPress={onBack} />
@@ -73,6 +93,7 @@ const styles = StyleSheet.create({
   loading: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 32 },
   child: { paddingLeft: 16 },
+  checkers: { gap: 6 }, checker: { flexDirection: 'row', alignItems: 'center', gap: 8 }, pinLabel: { width: 56 },
   totalRow: { alignItems: 'flex-end', marginBottom: 4 },
   totalValue: { flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
   total: { color: colors.primary, fontSize: 40, fontWeight: '800', lineHeight: 46 },

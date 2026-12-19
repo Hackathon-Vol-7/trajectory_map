@@ -59,6 +59,7 @@ test('failed check-ins do not change progress, valid duplicate submissions count
   await assert.rejects(repository.checkIn({ ...input, position: { ...input.position, latitude: 0 } }), /範囲外/);
   await assert.rejects(repository.checkIn({ ...input, position: { ...input.position, accuracy: null } }), /精度/);
   assert.equal((await repository.getGame(game.id)).checkedPinIds.length, 0);
+  assert.deepEqual((await repository.getGame(game.id)).checkedBy, {}, 'failed check-ins are not recorded');
   await Promise.all([repository.checkIn(input), repository.checkIn(input)]);
   assert.equal((await repository.getGame(game.id)).checkedPinIds.length, 1);
 });
@@ -72,6 +73,7 @@ test('completion is returned only after every required pin has been accepted', a
     assert.equal(game.status, index === game.pins.length - 1 ? 'completed' : 'active');
   }
   assert.equal(game.checkedPinIds.length, game.pins.length);
+  assert.deepEqual(game.checkedBy, Object.fromEntries(game.pins.map(pin => [pin.id, demoUser.id])), 'checkedBy records who checked in each pin');
 });
 
 test('score is refused before completion and uses actual arrival positions, not planned pins', async () => {

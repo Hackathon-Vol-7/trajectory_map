@@ -60,7 +60,7 @@ export function createMockLocationService({ now = Date.now, schedule = setInterv
       if (cursor >= path.length) walking = false;
       changed = true;
     }
-    const run = team;
+    const run = team?.active ? team : null;
     for (const walker of run?.walkers ?? []) {
       if (walker.status !== 'walking') continue;
       const step = advanceAlong(walker.position, walker.path, walker.cursor, meters);
@@ -82,32 +82,36 @@ export function createMockLocationService({ now = Date.now, schedule = setInterv
     run.controllers.add(request);
     try {
       const result = await router.route([walker.position, target], { signal: request.signal });
-      if (team !== run) return;
+      if (!live(run)) return;
       const start = legStart(result, walker.position, target, walker.onRoad);
       walker.position = start;
       if (!walker.onRoad) walker.trail = [{ ...start }];
       walker.onRoad = true; walker.path = result.path; walker.cursor = 1; walker.status = 'walking';
       notify();
     } catch (failure) {
-      if (team === run) fail(walker, failure);
+      if (live(run)) fail(walker, failure);
     } finally { run.controllers.delete(request); }
   }
   async function arrive(walker, run) {
     walker.status = 'checking';
     try {
       const game = await run.checkIn({ userId: walker.id, pinId: walker.targets[0].id, position: { ...walker.position, accuracy: simulationConfig.accuracy, timestamp: now() } });
-      if (team !== run) return;
+      if (!live(run)) return;
       walker.targets.shift();
       run.onCheckIn?.(game);
       await nextLeg(walker, run);
     } catch (failure) {
-      if (team === run) fail(walker, failure);
+      if (live(run)) fail(walker, failure);
     }
   }
-  function stopTeammates() {
+  const live = run => team === run && run.active;
+  // Stopping freezes the walkers but keeps their trails for the result screen; `clear` empties them.
+  function stopTeammates(clear = false) {
     if (!team) return;
+    team.active = false;
     for (const request of team.controllers) request.abort();
-    team = null; notify();
+    if (clear) team = null;
+    notify();
   }
   const permission = async () => ({ status: 'granted', canAskAgain: false });
   return {
@@ -156,7 +160,7 @@ export function createMockLocationService({ now = Date.now, schedule = setInterv
     // Demo teammates walk to their assigned pins and check in as themselves (docs/spec/services/mock-teammates.md).
     startTeammates({ members, pins, userId, isChecked, checkIn, onCheckIn }) {
       stopTeammates();
-      const run = { isChecked, checkIn, onCheckIn, controllers: new Set(), walkers: [] };
+      const run = { isChecked, checkIn, onCheckIn, controllers: new Set(), walkers: [], active: true };
       for (const member of members) {
         if (member.id === userId) continue;
         const targets = pins.filter(pin => pin.assigneeId === member.id && !isChecked(pin.id)).map(pin => ({ id: pin.id, latitude: pin.latitude, longitude: pin.longitude }));
@@ -166,13 +170,13 @@ export function createMockLocationService({ now = Date.now, schedule = setInterv
       }
       team = run; notify();
       for (const walker of run.walkers) nextLeg(walker, run);
-      return () => { if (team === run) stopTeammates(); };
+      return () => { if (live(run)) stopTeammates(); };
     },
     retryTeammates() {
-      const run = team;
+      const run = team?.active ? team : null;
       for (const walker of run?.walkers ?? []) if (walker.status === 'error') nextLeg(walker, run);
     },
     cycleSpeed() { speed = simulationConfig.speeds[(simulationConfig.speeds.indexOf(speed) + 1) % simulationConfig.speeds.length]; notify(); },
-    dispose() { stop(); stopTeammates(); if (timer !== null) cancel(timer); timer = null; watchers.clear(); listeners.clear(); },
+    dispose() { stop(); stopTeammates(true); if (timer !== null) cancel(timer); timer = null; watchers.clear(); listeners.clear(); },
   };
 }

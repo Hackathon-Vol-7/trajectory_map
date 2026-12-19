@@ -8,7 +8,7 @@
 - チェックイン画面には、担当の表示名を決めるためにフローが保持する `team` を渡す。
 - `onComplete(game)` はcompletedを確認したゲームを渡す。同じゲームの自動コールバックは一度だけ。画面に明示的な再表示ボタンを残す。
 - Appは開発用の組み立て例。サンプルユーザーとメモリRepositoryを注入する。認証・ホーム画面は作らない。
-- 「結果を見る →」で `onComplete(game)` が成功したら、フロー内の結果画面（`../screens/game-result.md`）へ遷移し、`repository` を渡す。`simulation` がある場合は、その歩行済み経路を `walkedPath` として渡す。結果画面の戻るはチームルーム。
+- 「結果を見る →」で `onComplete(game)` が成功したら、フロー内の結果画面（`../screens/game-result.md`）へ遷移し、`repository` を渡す。`simulation` がある場合は、その歩行済み経路を `walkedPath`、模擬メンバーの軌跡（`getSnapshot().teammates` の各 `{ id, name, color, trail }`）を `teammateTrails` として渡す。値は「結果を見る →」で遷移する時点のもの。結果画面の戻るはチームルーム。
 - 開発用の固定データであることを、App外枠の細い「プレビュー」表示で区別する。
 - `onExit` がない場合は入口の戻るボタンを表示しない。統合時はホームへの遷移を注入する。
 - チーム・Challenge・ゲームをフローで保持し、入力値・選択ピン・パネルは各画面内に保持する。

@@ -85,7 +85,7 @@ export function createMockRepository({ rules = defaultRules, now = Date.now, see
         throw new Error('ピンの担当者がチームに参加していません。');
       }
       const stored = pins.map(pin => ({ ...copy(pin), assigneeId: pin.assigneeId ?? null }));
-      const game = { id: makeId('game'), teamId, challenge: copy(challenge), pins: stored, status: 'active', checkedPinIds: [] };
+      const game = { id: makeId('game'), teamId, challenge: copy(challenge), pins: stored, status: 'active', checkedPinIds: [], checkedBy: {} };
       games.set(game.id, game);
       return copy(game);
     },
@@ -100,6 +100,7 @@ export function createMockRepository({ rules = defaultRules, now = Date.now, see
       const state = arrivalState(pin, position, rules, now());
       if (!state.eligible) throw new Error(state.reason);
       game.checkedPinIds.push(pinId);
+      game.checkedBy[pinId] = userId;
       if (!arrivals.has(game.id)) arrivals.set(game.id, new Map());
       arrivals.get(game.id).set(pinId, { latitude: position.latitude, longitude: position.longitude });
       if (game.checkedPinIds.length === game.pins.length) game.status = 'completed';

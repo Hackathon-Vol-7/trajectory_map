@@ -153,8 +153,12 @@ test('teammate failures stay per member, retry resumes and stop discards late re
   const stop = f.service.startTeammates({ members, pins: teamPins, userId: 'me', isChecked: () => false, checkIn: async () => ({}) });
   assert.equal(f.service.getSnapshot().teammates[0].status, 'loading', 'starting again replaces the previous walkers');
   stop(); stop();
-  assert.deepEqual(f.service.getSnapshot().teammates, []);
+  const frozen = f.service.getSnapshot().teammates;
+  assert.equal(frozen.length, 1, 'stopping keeps the last state for the result screen');
   release({ path: [teamPins[0], teamPins[0]] }); await flush();
-  assert.deepEqual(f.service.getSnapshot().teammates, [], 'late replies after stop are ignored');
+  f.advance(10); await flush();
+  assert.deepEqual(f.service.getSnapshot().teammates, frozen, 'late replies after stop are ignored and nobody moves');
+  f.service.dispose();
+  assert.deepEqual(f.service.getSnapshot().teammates, [], 'dispose clears teammates');
   off();
 });

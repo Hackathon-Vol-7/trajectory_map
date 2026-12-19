@@ -221,6 +221,10 @@ test('create, edit, confirm, simulate walking, check in all pins and resume', as
   for (const label of ['チーム テスト散歩部', '合計', '角度の正確さ', '辺の正確さ', '到達地点の周長', '目標距離', '歩いた距離', '5 / 5', 'プレビューの採点は端末内で計算しています']) {
     assert.ok(app.text().includes(label), `Result must show: ${label}`);
   }
+  for (const row of ['チェックインした人', 'ピン1ユイ', 'ピン2あなた', 'ピン3あなた', 'ピン5あなた']) {
+    assert.ok(app.text().includes(row), `Result shows who checked in: ${row}`);
+  }
+  assert.ok(app.window.document.querySelector('path[stroke="#FFD3B6"]'), 'Result map draws ユイ\'s trail in her color');
   assert.match(app.text(), /合計\d+(\.\d)?\/ 100 点/, 'Total is a number rounded to one decimal');
   assert.match(app.text(), new RegExp(`形\\d+(\\.\\d)? / ${scoringConfig.shapeMaxPoints} 点`));
   assert.match(app.text(), new RegExp(`距離\\d+(\\.\\d)? / ${scoringConfig.distanceMaxPoints} 点`));

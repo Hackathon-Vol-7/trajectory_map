@@ -10,13 +10,14 @@ JavaScriptのオブジェクトを用いる。距離はメートル、位置精�
 | Pin | `id`, `latitude`, `longitude`、任意で `assigneeId`（担当メンバーのユーザーID。nullまたは未指定は未定） |
 | ChallengeSummary | `id`, `shape`, `name`, `symbol`, `difficulty`（`かんたん` / `ふつう` / `むずかしい`）, `startsOn`, `endsOn`（`YYYY-MM-DD`） |
 | Challenge | `id`, `name`, `symbol`, `shape`, `pinCount`, `targetMeters`, `initialRegion`, `initialPins` |
-| Game | `id`, `teamId`, `challenge`, `pins`, `status` (`planning` / `active` / `completed`), `checkedPinIds` |
+| Game | `id`, `teamId`, `challenge`, `pins`, `status` (`planning` / `active` / `completed`), `checkedPinIds`, `checkedBy`（到達済みピンID → チェックインした利用者IDのオブジェクト） |
 | Position | `latitude`, `longitude`, `accuracy`, `timestamp` |
 | Score | `gameId`, `logicVersion`, `total`, `shape`（`points`, `accuracy`, `angleAccuracy`, `sideAccuracy`, `anglesDeg`, `sideLengthsMeters`）, `distance`（`points`, `accuracy`, `perimeterMeters`, `targetMeters`） |
 
 - `Challenge.shape` は採点に使う図形で、`triangle` / `square` / `pentagon` / `hexagon` / `star` / `rectangle` / `rhombus` のいずれか（`../services/scoring.md` 2章）。
 - Scoreの各値の意味と範囲は `../services/scoring.md` 5章に従う。数値は小数第1位に丸めた値。`anglesDeg[i]` と `sideLengthsMeters[i]` は `pins[i]` に対応する。
 - 担当（`assigneeId`）は目安。チェックインは担当以外のチームメンバーもできる。1人が複数のピンを担当できる（BR-05）。
+- `checkedBy` には `checkedPinIds` のピンだけが入る。担当（`assigneeId`）と異なる人がチェックインした場合も、実際にチェックインした人を記録する。
 - 担当の表示名は `assigneeLabel(pin, members, userId)`（`domain.mjs`）で決める: 自分なら「あなた」、メンバーにいればその名前、それ以外（null・未指定・脱退者）は「未定」。
 - `pins` の配列順が接続順と表示番号を決める。最後のピンから先頭へ閉じる。
 - ピンIDは編集しても維持し、削除後に再利用しない。完了情報は番号ではなくIDを参照する。
