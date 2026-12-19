@@ -21,7 +21,7 @@
 
 - ヘッダー: タイトル「結果」、左に戻る、右は空。
 - 「現在地を表示」ボタンは表示しない（`MapLayout` は `onLocate` 未指定時にこのボタンを描画しない）。
-- 地図（`GameMap`、編集不可）: `pins` と接続線、全ピンを到達済み表示。選択ピンなし、現在地なし。`walkedPath` があれば歩行済み経路として重ねる。`teammateTrails` のうち `trail` が2点以上のものを `GameMap` の `teammates`（`color` は `colors[色名]`、`position` は null）として渡し、メンバーの色で軌跡を描く。現在地マーカーは描かない。初期表示はお題の `initialRegion`。
+- 地図（`GameMap`、編集不可）: `pins` と接続線、全ピンを到達済み表示。選択ピンなし、現在地なし。`walkedPath` があれば歩行済み経路として重ねる。`teammateTrails` のうち `trail` が2点以上のものを `GameMap` の `teammates`（`color` は `trailColors[色名]`、`position` は null）として渡し、メンバーの色で軌跡を描く。現在地マーカーは描かない。初期表示はお題の `initialRegion`。
 - 下部パネル（上から順）:
   1. 行: 左に見出し `{symbol} {お題名} 完成！`（`textStyles.heading`）、右に `{到達数} / {ピン数}`（`textStyles.purple`）。
   2. 本文 `チーム {チーム名}`（`textStyles.body`）。
@@ -38,7 +38,7 @@
          5. 子「到達地点の周長」: `formatKm(distance.perimeterMeters)`
          6. 子「目標距離」: `formatKm(distance.targetMeters)`
      - 数値は応答の値をそのまま表示する（小数第1位まで。整数でも `.0` を付けない既定の数値表示）。
-  4. 「チェックインした人」区画: 見出し「チェックインした人」（`textStyles.label`）の下に、`pins` の順に1ピン1行。行は左に「ピンN」（`textStyles.body`、幅56）、続けて `Avatar`（サイズ20、その人の色）、表示名（`textStyles.label`）。表示名は `checkedBy[pin.id]` が自分なら「あなた」、チームのメンバーならその名前、どちらでもなければ「不明」（このときAvatarは出さない）。行の `accessibilityLabel` は「ピンN {表示名}」。
+  4. 「チェックインした人」区画: 見出し「チェックインした人」（`textStyles.label`）の下に、`pins` の順に1ピン1行。行は左から `PinBadge`（`../components/pin-badge.md`、サイズ24、到達済み表示）、`Avatar`（サイズ20、その人の色）、表示名（`textStyles.label`）を間隔8で並べる。表示名は `checkedBy[pin.id]` が自分なら「あなた」、チームのメンバーならその名前、どちらでもなければ「不明」（このときAvatarは出さない）。行の `accessibilityLabel` は「ピンN {表示名}」。
   5. 「歩いた距離」の行（左にラベル、右に `formatKm(pathMeters(walkedPath))`）。`walkedPath` が2点以上のときだけ表示。
   6. 注記（12px、`colors.muted`、中央寄せ）: 「プレビューの採点は端末内で計算しています」。
   7. 主ボタン「チームルームに戻る」。

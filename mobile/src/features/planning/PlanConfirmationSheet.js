@@ -1,6 +1,9 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { BottomSheet, Button, Card, Message, textStyles } from '../../components/ui';
 import { assigneeLabel, formatKm, perimeterMeters } from '../../domain.mjs';
+import PinBadge from '../../components/PinBadge';
+import Avatar from '../../components/Avatar';
+import { colors } from '../../theme';
 
 export default function PlanConfirmationSheet({ visible, challenge, pins, members, userId, busy, error, onClose, onConfirm }) {
   const unassigned = pins.some(pin => assigneeLabel(pin, members, userId) === '未定');
@@ -13,9 +16,15 @@ export default function PlanConfirmationSheet({ visible, challenge, pins, member
     </Card>
     <View>
       <Text style={textStyles.label}>担当</Text>
-      {pins.map((pin, index) => <View key={pin.id} style={styles.row}>
-        <Text style={textStyles.body}>ピン{index + 1}</Text><Text style={textStyles.label}>{assigneeLabel(pin, members, userId)}</Text>
-      </View>)}
+      {pins.map((pin, index) => {
+        const name = assigneeLabel(pin, members, userId);
+        const member = members.find(item => item.id === pin.assigneeId);
+        return <View key={pin.id} style={styles.row} accessible accessibilityLabel={`ピン${index + 1} ${name}`}>
+          <PinBadge number={index + 1} />
+          {member && <Avatar color={member.color} size={20} />}
+          <Text style={[textStyles.label, !member && styles.unassigned]}>{name}</Text>
+        </View>;
+      })}
     </View>
     {unassigned && <Message tone="neutral">担当が未定のピンがあります。チームの誰でもチェックインできます。</Message>}
     <Text style={[textStyles.body, textStyles.label]}>私有地や水辺などを避け、安全に到達できる場所か確認してください。</Text>
@@ -25,5 +34,5 @@ export default function PlanConfirmationSheet({ visible, challenge, pins, member
   </BottomSheet>;
 }
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 28 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32 }, unassigned: { color: colors.muted },
 });

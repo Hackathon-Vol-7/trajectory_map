@@ -7,7 +7,9 @@ import PlanConfirmationSheet from './PlanConfirmationSheet';
 import AssigneePicker from './AssigneePicker';
 import { useLocation } from '../../services/useLocation';
 import { useAsyncAction, useBack } from '../../hooks';
-import { formatKm, perimeterMeters, planError } from '../../domain.mjs';
+import { assigneeLabel, formatKm, perimeterMeters, planError } from '../../domain.mjs';
+import PinBadge from '../../components/PinBadge';
+import Avatar from '../../components/Avatar';
 import { rules } from '../../config.mjs';
 import { choosePlacement, isSupportedShape, placementCandidates } from '../../challenges.mjs';
 import { colors } from '../../theme';
@@ -23,6 +25,8 @@ export default function PlanningMap({ team, user, challenge, repository, locatio
   const pendingCenter = useRef(false);
   const pinSequence = useRef(0);
   const [snapping, setSnapping] = useState(false);
+  const [picking, setPicking] = useState(null);
+  const closeSheet = () => { setSheet(null); setPicking(null); };
   const [snapError, setSnapError] = useState('');
   const snapGeneration = useRef(0);
   const action = useAsyncAction();
@@ -110,20 +114,29 @@ export default function PlanningMap({ team, user, challenge, repository, locatio
     </MapLayout>
     <PlanConfirmationSheet visible={sheet === 'confirm'} challenge={challenge} pins={pins} members={team.members} userId={user.id} busy={action.busy} error={action.error} onClose={() => setSheet(null)} onConfirm={confirm} />
     <LocationPermissionSheet visible={sheet === 'location'} onClose={() => setSheet(null)} onAllow={allowLocation} busy={location.busy} error={location.error} permission={location.permission} />
-    <BottomSheet visible={sheet === 'pins'} onClose={() => setSheet(null)}>
-      <Text style={textStyles.heading}>地点を編集</Text><Text style={textStyles.body}>地点を選ぶと移動できます。上下のボタンで線の順番を変更します。</Text>
-      {pins.map((pin, index) => <View key={pin.id} style={styles.pinItem}><View style={styles.pinRow}>
-        <Pressable accessibilityRole="button" accessibilityLabel={`ピン${index + 1}を移動`} style={styles.pinInfo} onPress={() => { setSelected(pin.id); setSheet(null); }}>
-          <Text style={textStyles.label}>ピン {index + 1}</Text><Text style={styles.coordinate}>{pin.latitude.toFixed(5)}, {pin.longitude.toFixed(5)}</Text>
+    <BottomSheet visible={sheet === 'pins'} onClose={closeSheet}>
+      <Text style={textStyles.heading}>地点を編集</Text><Text style={textStyles.body}>担当をタップすると変更できます。上下のボタンで線の順番を変えます。</Text>
+      {pins.map((pin, index) => {
+        const open = picking === pin.id;
+        const assignee = team.members.find(member => member.id === pin.assigneeId);
+        return <View key={pin.id} style={styles.pinItem}><View style={styles.pinRow}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`ピン${index + 1}を移動`} style={styles.pinInfo} onPress={() => { setSelected(pin.id); closeSheet(); }}>
+          <PinBadge number={index + 1} size={28} /><Text style={textStyles.label}>ピン {index + 1}</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={`ピン${index + 1}の担当を変更`} aria-expanded={open} disabled={action.busy}
+          onPress={() => setPicking(open ? null : pin.id)} style={[styles.assignee, action.busy && styles.disabled]}>
+          {assignee && <Avatar color={assignee.color} size={20} />}
+          <Text style={styles.assigneeName}>{assigneeLabel(pin, team.members, user.id)}</Text><Text style={styles.caret}>{open ? '▴' : '▾'}</Text>
         </Pressable>
         <IconButton name="up" label={`ピン${index + 1}を前へ`} onPress={() => reorder(index, -1)} disabled={index === 0} />
         <IconButton name="down" label={`ピン${index + 1}を後ろへ`} onPress={() => reorder(index, 1)} disabled={index === pins.length - 1} />
         <IconButton name="trash" label={`ピン${index + 1}を削除`} onPress={() => { change(pins.filter(item => item.id !== pin.id), true); setSelected(null); }} disabled={snapping} />
       </View>
-        <AssigneePicker pinNumber={index + 1} members={team.members} value={pin.assigneeId} onChange={id => assign(pin.id, id)} disabled={action.busy} />
-      </View>)}
+        {open && <AssigneePicker pinNumber={index + 1} members={team.members} value={pin.assigneeId} onChange={id => { assign(pin.id, id); setPicking(null); }} disabled={action.busy} />}
+      </View>;
+      })}
       {!pins.length && <Text style={textStyles.body}>まだピンがありません。地図から追加してください。</Text>}
-      <Button label="地図に戻る" onPress={() => setSheet(null)} />
+      <Button label="地図に戻る" onPress={closeSheet} />
     </BottomSheet>
     <BottomSheet visible={sheet === 'discard'} onClose={() => setSheet(null)}>
       <Text style={textStyles.heading}>配置を破棄して戻りますか？</Text><Text style={textStyles.body}>未確定のピンの配置は保存されません。</Text>
@@ -134,5 +147,7 @@ export default function PlanningMap({ team, user, challenge, repository, locatio
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 }, grow: { flex: 1 }, badge: { backgroundColor: colors.primarySoft, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 8 },
   metrics: { backgroundColor: colors.background, flexDirection: 'row', gap: 12, padding: 16 }, metric: { flex: 1, gap: 5 }, distance: { color: colors.ink, fontSize: 25, fontWeight: '800' }, target: { color: colors.ink, fontSize: 19, fontWeight: '700' }, editButton: { minHeight: 36, paddingVertical: 4 },
-  pinItem: { gap: 4, borderBottomWidth: 1, borderBottomColor: colors.line, paddingBottom: 10 }, pinRow: { flexDirection: 'row', alignItems: 'center', gap: 2 }, pinInfo: { flex: 1, gap: 6, paddingVertical: 10 }, coordinate: { fontSize: 10, color: colors.muted },
+  pinItem: { gap: 8, borderBottomWidth: 1, borderBottomColor: colors.line, paddingBottom: 8 }, pinRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 2 }, pinInfo: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10 },
+  assignee: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32, borderRadius: 16, paddingHorizontal: 10, borderWidth: 1, borderColor: colors.line, marginRight: 4 }, disabled: { opacity: 0.5 },
+  assigneeName: { color: colors.ink, fontSize: 13, fontWeight: '700' }, caret: { color: colors.muted, fontSize: 11 },
 });

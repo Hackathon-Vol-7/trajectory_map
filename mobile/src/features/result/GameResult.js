@@ -6,7 +6,8 @@ import { useBack } from '../../hooks';
 import { formatKm, pathMeters } from '../../domain.mjs';
 import { scoringConfig } from '../../config.mjs';
 import Avatar from '../../components/Avatar';
-import { colors } from '../../theme';
+import PinBadge from '../../components/PinBadge';
+import { colors, trailColors } from '../../theme';
 
 function Row({ label, value, child = false }) {
   return <View style={styles.row}>
@@ -56,7 +57,7 @@ export default function GameResult({ game, team, user, repository, walkedPath, t
   const { challenge, pins } = game;
   const walked = Array.isArray(walkedPath) && walkedPath.length > 1 ? walkedPath : null;
   const mates = teammateTrails.filter(mate => mate.trail.length > 1)
-    .map(mate => ({ id: mate.id, name: mate.name, color: colors[mate.color] ?? colors.mint, position: null, trail: mate.trail }));
+    .map(mate => ({ id: mate.id, name: mate.name, color: trailColors[mate.color] ?? trailColors.mint, position: null, trail: mate.trail }));
   const checker = pin => {
     const id = game.checkedBy?.[pin.id];
     if (id === user.id) return { name: 'あなた', color: user.color };
@@ -76,7 +77,7 @@ export default function GameResult({ game, team, user, repository, walkedPath, t
       {pins.map((pin, index) => {
         const person = checker(pin);
         return <View key={pin.id} style={styles.checker} accessible accessibilityLabel={`ピン${index + 1} ${person.name}`}>
-          <Text style={[textStyles.body, styles.pinLabel]}>{`ピン${index + 1}`}</Text>
+          <PinBadge number={index + 1} checked />
           {person.color && <Avatar color={person.color} size={20} />}
           <Text style={textStyles.label}>{person.name}</Text>
         </View>;
@@ -93,7 +94,7 @@ const styles = StyleSheet.create({
   loading: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 32 },
   child: { paddingLeft: 16 },
-  checkers: { gap: 6 }, checker: { flexDirection: 'row', alignItems: 'center', gap: 8 }, pinLabel: { width: 56 },
+  checkers: { gap: 6 }, checker: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 28 },
   totalRow: { alignItems: 'flex-end', marginBottom: 4 },
   totalValue: { flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
   total: { color: colors.primary, fontSize: 40, fontWeight: '800', lineHeight: 46 },

@@ -9,7 +9,8 @@ import { useAsyncAction, useBack, usePolling } from '../../hooks';
 import { arrivalState, assigneeLabel, distanceMeters, nextPinFor } from '../../domain.mjs';
 import Avatar from '../../components/Avatar';
 import { rules } from '../../config.mjs';
-import { colors } from '../../theme';
+import { colors, trailColors } from '../../theme';
+import PinBadge from '../../components/PinBadge';
 
 export default function CheckInMap({ initialGame, team, user, repository, locationService, simulation, onBack, onComplete, onShowResult, explainLocation }) {
   const [walk, setWalk] = useState(() => simulation?.getSnapshot());
@@ -110,7 +111,7 @@ export default function CheckInMap({ initialGame, team, user, repository, locati
       right={<IconButton name="menu" label="地点一覧" onPress={() => setSheet('pins')} />}
       mapProps={{ pins: game.pins, checkedPinIds: game.checkedPinIds, selectedPinId: selected, onSelectPin: id => { simulation?.stop(); setSelected(id); },
         walkingPath: walk?.path, walkedPath: walk?.trail,
-        teammates: teammates.map(mate => ({ id: mate.id, name: mate.name, color: colors[mate.color] ?? colors.mint, position: mate.position, trail: mate.trail })), region: game.challenge.initialRegion, position: location.position, centerRequest, editable: false }}>
+        teammates: teammates.map(mate => ({ id: mate.id, name: mate.name, color: trailColors[mate.color] ?? trailColors.mint, position: mate.position, trail: mate.trail })), region: game.challenge.initialRegion, position: location.position, centerRequest, editable: false }}>
       <View style={styles.row}><Text style={[textStyles.heading, styles.grow]}>{completed ? 'すべての地点に到達！' : `ピン${pinIndex + 1}にチェックイン`}</Text><Text style={textStyles.purple}>{game.checkedPinIds.length} / {game.pins.length}</Text></View>
       {!completed && <View style={styles.assignee}>
         {assignee && <Avatar color={assignee.color} size={20} />}
@@ -154,7 +155,7 @@ export default function CheckInMap({ initialGame, team, user, repository, locati
         const distance = distanceMeters(item, location.position);
         return <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={`ピン${index + 1}${done ? ' 到達済み' : ''}を選択`}
           style={styles.pinRow} onPress={() => { simulation?.stop(); setSelected(item.id); setSheet(null); }}>
-          <View style={[styles.pinBadge, { backgroundColor: done ? colors.success : colors.primary }]}><Text style={styles.pinNumber}>{done ? '✓' : index + 1}</Text></View>
+          <PinBadge number={index + 1} checked={done} size={32} />
           <View style={styles.grow}><Text style={textStyles.label}>ピン {index + 1}</Text><Text style={styles.pinAssignee}>担当 {assigneeLabel(item, members, user.id)}</Text></View><Text style={textStyles.body}>{done ? '到達済み' : distance === null ? '未到達' : `${Math.round(distance)} m`}</Text>
         </Pressable>;
       })}
@@ -168,5 +169,5 @@ const styles = StyleSheet.create({
   mates: { gap: 6, marginBottom: 8 }, mate: { flexDirection: 'row', alignItems: 'center', gap: 8 }, mateName: { color: colors.ink, fontSize: 13, fontWeight: '700' },
   mateStatus: { flex: 1, color: colors.muted, fontSize: 12 }, mateError: { color: colors.error },
   notice: { color: colors.muted, fontSize: 12, lineHeight: 20, textAlign: 'center' }, retry: { minHeight: 36, paddingVertical: 4 },
-  pinRow: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 14, borderBottomWidth: 1, borderBottomColor: colors.line }, pinBadge: { width: 32, height: 32, borderRadius: 18, alignItems: 'center', justifyContent: 'center' }, pinNumber: { color: colors.surface, fontWeight: '800' },
+  pinRow: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 14, borderBottomWidth: 1, borderBottomColor: colors.line },
 });

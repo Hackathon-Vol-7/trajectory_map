@@ -38,6 +38,7 @@ track_mapping/
 │   │   │   ├── Icon.js
 │   │   │   ├── LocationPermissionSheet.js
 │   │   │   ├── ShapeIcon.js            # お題の図形アイコン
+│   │   │   ├── PinBadge.js             # 一覧用のピン番号の丸
 │   │   │   └── TeamIllustration.js
 │   │   ├── features/
 │   │   │   ├── challenge/              # ChallengeDetail（抽選されたお題と目標距離の選択）
@@ -69,7 +70,7 @@ track_mapping/
 │   ├── frontend-plan.md                # チーム・地図・チェックインの設計計画
 │   ├── 地図アート対戦アプリ_要件定義書.docx
 │   └── spec/
-│       ├── components/                 # game-map / location-permission-sheet / plan-confirmation-sheet / shared-ui / shape-icon / assignee-picker
+│       ├── components/                 # game-map / location-permission-sheet / plan-confirmation-sheet / shared-ui / shape-icon / assignee-picker / pin-badge
 │       ├── models/                     # team-game
 │       ├── providers/                  # team-map-flow
 │       ├── repositories/               # team-game

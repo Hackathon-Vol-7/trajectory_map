@@ -69,8 +69,8 @@ export default function GameMap({ pins, checkedPinIds = [], selectedPinId, onSel
     if (pins.length > 1) L.polyline((pins.length > 2 ? [...pins, pins[0]] : pins).map(latLng), { color: colors.primary, weight: 3, dashArray: '7 7', interactive: false }).addTo(group);
     for (const mate of teammates) {
       if (mate.trail.length < 2) continue;
-      L.polyline(mate.trail.map(latLng), { color: colors.ink, weight: 7, interactive: false }).addTo(group);
-      L.polyline(mate.trail.map(latLng), { color: mate.color, weight: 5, interactive: false }).addTo(group);
+      L.polyline(mate.trail.map(latLng), { color: colors.surface, weight: 6, opacity: 0.9, interactive: false }).addTo(group);
+      L.polyline(mate.trail.map(latLng), { color: mate.color, weight: 4, opacity: 0.9, interactive: false }).addTo(group);
     }
     if (walkingPath.length > 1) L.polyline(walkingPath.map(latLng), { color: colors.blue, weight: 5, interactive: false }).addTo(group);
     if (walkedPath.length > 1) L.polyline(walkedPath.map(latLng), { color: colors.success, weight: 5, interactive: false }).addTo(group);
@@ -84,8 +84,8 @@ export default function GameMap({ pins, checkedPinIds = [], selectedPinId, onSel
       const element = document.createElement('div');
       element.textContent = mate.name.slice(0, 1);
       element.setAttribute('aria-label', `${mate.name}の現在地`);
-      Object.assign(element.style, { width: '24px', height: '24px', borderRadius: '50%', border: `2px solid ${colors.ink}`, boxSizing: 'border-box',
-        display: 'flex', alignItems: 'center', justifyContent: 'center', background: mate.color, color: colors.ink, fontWeight: '800', fontSize: '12px' });
+      Object.assign(element.style, { width: '24px', height: '24px', borderRadius: '50%', border: `2px solid ${colors.surface}`, boxSizing: 'border-box', boxShadow: '0 1px 4px #0005',
+        display: 'flex', alignItems: 'center', justifyContent: 'center', background: mate.color, color: colors.surface, fontWeight: '800', fontSize: '12px' });
       L.marker(latLng(mate.position), { icon: L.divIcon({ html: element, className: '', iconSize: [24, 24], iconAnchor: [12, 12] }), interactive: false, keyboard: false }).addTo(group);
     }
   }, [teammates]);

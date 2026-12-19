@@ -33,6 +33,7 @@ async function eventually(check, message = 'UI condition was not met') {
 async function launch(t) {
   const errors = [];
   const watchers = new Map();
+  const routeRequests = [];
   let clipboard = '';
   const intervals = new Map();
   const console = new VirtualConsole();
@@ -49,6 +50,7 @@ async function launch(t) {
       window.fetch = async url => {
         assert.ok(url.startsWith('https://routing.openstreetmap.de/routed-foot/route/v1/foot/'));
         const points = url.split('/foot/')[1].split('?')[0].split(';').map(pair => pair.split(',').map(Number));
+        routeRequests.push(points);
         const coordinates = [points[0]];
         for (let index = 1; index < points.length; index++) coordinates.push([points[index][0], points[index - 1][1]], points[index]);
         return { ok: true, json: async () => ({ code: 'Ok', routes: [{ geometry: { type: 'LineString', coordinates } }], waypoints: points.map(location => ({ location: location.map(onRoad) })) }) };
@@ -90,7 +92,7 @@ async function launch(t) {
     await new Promise(resolve => setTimeout(resolve, afterClickMs));
   };
   await eventually(() => text().includes('誰と描く？'), errors.join('\n'));
-  return { click, fill, button, text, errors, watchers, window: dom.window, labelled: label => document.querySelector(`[aria-label="${label}"]`),
+  return { click, fill, button, text, errors, watchers, routeRequests, window: dom.window, labelled: label => document.querySelector(`[aria-label="${label}"]`),
     async pan() {
       const map = document.querySelector('[aria-label="実地図。ドラッグで移動できます。"]');
       const pane = map.querySelector('.leaflet-map-pane');
@@ -164,29 +166,37 @@ test('create, edit, confirm, simulate walking, check in all pins and resume', as
   await eventually(() => app.text().includes('5 / 5 ピン'));
   await eventually(() => !app.text().includes(snappingText), 'Initial road snap must finish');
   await app.click('地点を編集');
-  const shown = [...app.text().matchAll(/(\d+\.\d{5}), (\d+\.\d{5})/g)].flatMap(match => [Number(match[1]), Number(match[2])]);
-  assert.equal(shown.length, 10, `Pin sheet lists 5 coordinate pairs: ${shown}`);
-  assert.ok(shown.every(isOnRoad), `Pins are placed on roads: ${shown}`);
-  const assignee = (pin, name) => app.button(`ピン${pin}の担当 ${name}`)?.getAttribute('aria-checked');
-  assert.equal(assignee(1, '未定'), 'true');
+  assert.ok(!/\d+\.\d{5}, \d+\.\d{5}/.test(app.text()), 'The pin sheet does not show raw coordinates');
+  const assigneeOf = pin => app.button(`ピン${pin}の担当を変更`).textContent;
+  assert.match(assigneeOf(1), /^未定/);
+  assert.equal(app.button('ピン1の担当 ユイ'), undefined, 'Assignee choices stay closed until requested');
+  await app.click('ピン1の担当を変更');
+  await eventually(() => app.button('ピン1の担当 未定')?.getAttribute('aria-checked') === 'true');
+  await app.click('ピン2の担当を変更');
+  await eventually(() => app.button('ピン2の担当 未定') && !app.button('ピン1の担当 未定'), 'Only one row is open at a time');
+  await app.click('ピン1の担当を変更');
   await app.click('ピン1の担当 ユイ');
-  await eventually(() => assignee(1, 'ユイ') === 'true' && assignee(1, '未定') === 'false');
+  await eventually(() => assigneeOf(1).startsWith('ユイ') && !app.button('ピン1の担当 ユイ'), 'Choosing closes the row');
+  await app.click('ピン2の担当を変更');
   await app.click('ピン2の担当 すなお');
-  await eventually(() => assignee(2, 'すなお') === 'true');
+  await eventually(() => assigneeOf(2).startsWith('あなた'));
   await app.click('ピン5を削除');
   await eventually(() => !app.text().includes(snappingText), 'Snap after deleting must finish');
   await app.click('地図に戻る');
   assert.equal(app.button('計画を確認する →').getAttribute('aria-disabled'), 'true');
   await app.click('元に戻す');
   await app.click('計画を確認する →');
-  for (const row of ['ピン1ユイ', 'ピン2あなた', 'ピン3未定', '担当が未定のピンがあります。']) {
-    assert.ok(app.text().includes(row), `Confirmation shows ${row}`);
-  }
+  for (const row of ['ピン1 ユイ', 'ピン2 あなた', 'ピン3 未定']) assert.ok(app.labelled(row), `Confirmation shows ${row}`);
+  assert.ok(app.text().includes('担当が未定のピンがあります。'));
   await app.click('ピンの配置を修正する');
   await app.click('計画を確認する →');
   await app.click('計画を確定する');
   await eventually(() => app.text().includes('到達範囲外'));
   assert.equal(app.button('チェックインする').getAttribute('aria-disabled'), 'true');
+  // The plan check routes the closed loop of the confirmed pins: every pin must sit on the (grid) road network.
+  const planCheck = app.routeRequests.find(points => points.length === 6 && points[0].join() === points[5].join());
+  assert.ok(planCheck, 'Confirming validates the closed pin loop');
+  assert.ok(planCheck.flat().every(isOnRoad), `Confirmed pins are on roads: ${planCheck}`);
   assert.ok(app.text().includes('ピン2にチェックイン') && app.text().includes('担当 あなた'), 'Check-in starts on the user\'s own pin and shows its assignee');
   // ユイ is a demo teammate assigned to pin 1: she walks there on her own and checks in as herself.
   assert.ok(app.text().includes('メンバーの状況'));
@@ -231,10 +241,9 @@ test('create, edit, confirm, simulate walking, check in all pins and resume', as
   for (const label of ['チーム テスト散歩部', '合計', '角度の正確さ', '辺の正確さ', '到達地点の周長', '目標距離', '歩いた距離', '5 / 5', 'プレビューの採点は端末内で計算しています']) {
     assert.ok(app.text().includes(label), `Result must show: ${label}`);
   }
-  for (const row of ['チェックインした人', 'ピン1ユイ', 'ピン2あなた', 'ピン3あなた', 'ピン5あなた']) {
-    assert.ok(app.text().includes(row), `Result shows who checked in: ${row}`);
-  }
-  assert.ok(app.window.document.querySelector('path[stroke="#FFD3B6"]'), 'Result map draws ユイ\'s trail in her color');
+  assert.ok(app.text().includes('チェックインした人'));
+  for (const row of ['ピン1 ユイ', 'ピン2 あなた', 'ピン3 あなた', 'ピン5 あなた']) assert.ok(app.labelled(row), `Result shows who checked in: ${row}`);
+  assert.ok(app.window.document.querySelector('path[stroke="#E8743B"]'), 'Result map draws ユイ\'s trail in her color');
   assert.match(app.text(), /合計\d+(\.\d)?\/ 100 点/, 'Total is a number rounded to one decimal');
   assert.match(app.text(), new RegExp(`形\\d+(\\.\\d)? / ${scoringConfig.shapeMaxPoints} 点`));
   assert.match(app.text(), new RegExp(`距離\\d+(\\.\\d)? / ${scoringConfig.distanceMaxPoints} 点`));
