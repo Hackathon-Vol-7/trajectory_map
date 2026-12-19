@@ -1,6 +1,6 @@
 import { challengeCatalog, demoMembers as defaultDemoMembers, demoTeams, rules as defaultRules, scoringConfig } from '../config.mjs';
 import { arrivalState, nameError, normalizeCode, planError, validCode } from '../domain.mjs';
-import { roadAccuracy, scoreShape } from '../scoring.mjs';
+import { scoreShape } from '../scoring.mjs';
 
 const copy = value => JSON.parse(JSON.stringify(value));
 
@@ -73,7 +73,7 @@ export function createMockRepository({ rules = defaultRules, now = Date.now, see
       teamById(teamId);
       return copy([...games.values()].find(game => game.teamId === teamId) ?? null);
     },
-    async confirmPlan({ teamId, userId, challenge, pins, detourRatios }) {
+    async confirmPlan({ teamId, userId, challenge, pins }) {
       const member = memberOf(teamById(teamId), userId);
       if (member.role !== 'leader') throw new Error('計画を確定できるのはリーダーだけです。');
       const existing = [...games.values()].find(game => game.teamId === teamId);
@@ -85,8 +85,7 @@ export function createMockRepository({ rules = defaultRules, now = Date.now, see
         throw new Error('ピンの担当者がチームに参加していません。');
       }
       const stored = pins.map(pin => ({ ...copy(pin), assigneeId: pin.assigneeId ?? null }));
-      const game = { id: makeId('game'), teamId, challenge: copy(challenge), pins: stored, status: 'active', checkedPinIds: [], checkedBy: {},
-        detourRatios: roadAccuracy(detourRatios, stored.length) === null ? null : [...detourRatios] };
+      const game = { id: makeId('game'), teamId, challenge: copy(challenge), pins: stored, status: 'active', checkedPinIds: [], checkedBy: {} };
       games.set(game.id, game);
       return copy(game);
     },
@@ -112,7 +111,7 @@ export function createMockRepository({ rules = defaultRules, now = Date.now, see
       if (game.status !== 'completed') throw new Error('まだ全ピンに到達していません。');
       const reached = arrivals.get(game.id);
       const points = game.pins.map(pin => reached.get(pin.id));
-      const score = scoreShape({ shape: game.challenge.shape, points, targetMeters: game.challenge.targetMeters, detourRatios: game.detourRatios }, scoringConfig);
+      const score = scoreShape({ shape: game.challenge.shape, points, targetMeters: game.challenge.targetMeters }, scoringConfig);
       return { gameId: game.id, logicVersion: scoringConfig.logicVersion, ...score };
     },
   };

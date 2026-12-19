@@ -77,9 +77,6 @@ test('choosePlacement keeps the best-scoring candidate and the earlier one on ti
   const challenge = buildChallenge(challengeCatalog.find(entry => entry.shape === 'triangle'), 1000);
   const ideal = challenge.initialPins;
   const squashed = ideal.map((pin, index) => index === 0 ? { ...pin, latitude: pin.latitude - 0.001 } : pin);
-  const straight = [1, 1, 1];
-  assert.equal(choosePlacement([{ pins: squashed, detourRatios: straight }, { pins: ideal, detourRatios: straight }], challenge), ideal);
-  assert.equal(choosePlacement([{ pins: ideal, detourRatios: straight }, { pins: ideal.map(pin => ({ ...pin })), detourRatios: straight }], challenge), ideal, 'ties keep the first');
-  const slightly = ideal.map((pin, index) => index === 0 ? { ...pin, latitude: pin.latitude - 0.0003 } : pin);
-  assert.equal(choosePlacement([{ pins: ideal, detourRatios: [1.6, 1.6, 1.6] }, { pins: slightly, detourRatios: straight }], challenge), slightly, 'a long detour along the roads loses');
+  assert.equal(choosePlacement([squashed, ideal], challenge), ideal);
+  assert.equal(choosePlacement([ideal, ideal.map(pin => ({ ...pin }))], challenge), ideal, 'ties keep the first');
 });

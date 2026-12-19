@@ -1,9 +1,6 @@
 import { demoChallenge, mapConfig, rules, simulationConfig } from '../config.mjs';
 import { distanceMeters, isCoordinate } from '../domain.mjs';
-import { assertReachable, createWalkingRouter, detourRatios } from './walkingRoute.mjs';
-
-const closed = pins => pins.length > 2 ? [...pins, pins[0]] : pins;
-const outlineKey = points => points.map(point => `${point.latitude.toFixed(6)},${point.longitude.toFixed(6)}`).join(';');
+import { assertReachable, createWalkingRouter } from './walkingRoute.mjs';
 
 const offRouteMessage = 'ピンが徒歩経路から離れています。計画時に道路の近くへ配置してください。';
 const noRoadMessage = '現在地の近くに徒歩経路がありません。計画を見直してください。';
@@ -116,11 +113,6 @@ export function createMockLocationService({ now = Date.now, schedule = setInterv
     if (clear) team = null;
     notify();
   }
-  const outlines = new Map();
-  function remember(key, path) {
-    outlines.delete(key); outlines.set(key, path);
-    while (outlines.size > mapConfig.outlineCacheSize) outlines.delete(outlines.keys().next().value);
-  }
   const permission = async () => ({ status: 'granted', canAskAgain: false });
   return {
     getPermission: permission, requestPermission: permission, getPosition: async () => sample(),
@@ -134,39 +126,21 @@ export function createMockLocationService({ now = Date.now, schedule = setInterv
     async validatePlan(pins) {
       const result = await router.route([...pins, pins[0]]);
       assertReachable(pins, result.waypoints);
-      return { detourRatios: detourRatios(pins, result.legMeters) };
-    },
-    // Road-following outline of the shape, cached per pin layout.
-    async roadOutline(pins) {
-      if (pins.length < 2) return pins.map(pin => ({ latitude: pin.latitude, longitude: pin.longitude }));
-      const points = closed(pins), key = outlineKey(points);
-      if (outlines.has(key)) return outlines.get(key);
-      const result = await router.route(points);
-      remember(key, result.path);
-      return result.path;
     },
     // Move each pin onto the nearest walkable road with one closed-loop route request (waypoints are road-snapped inputs).
     async snapToRoads(pins) {
       if (pins.length < 2) return pins.map(pin => ({ ...pin }));
       const result = await router.route([...pins, pins[0]]);
-      const snapped = pins.map((pin, index) => ({ ...pin, latitude: result.waypoints[index].latitude, longitude: result.waypoints[index].longitude }));
-      // The route through the inputs passes their road points, so it is also the snapped layout's outline.
-      remember(outlineKey(closed(snapped)), result.path);
-      return snapped;
+      return pins.map((pin, index) => ({ ...pin, latitude: result.waypoints[index].latitude, longitude: result.waypoints[index].longitude }));
     },
-    // Snap several candidate layouts with one request: each closed loop is concatenated in order and split back.
+    // Snap several candidate layouts with one request: points are concatenated in order and split back.
     async snapCandidates(candidates) {
-      const result = await router.route(candidates.flatMap(pins => [...pins, pins[0]]));
+      const result = await router.route(candidates.flat());
       let offset = 0;
-      return candidates.map(pins => {
-        const start = offset;
-        offset += pins.length + 1;
-        const snapped = pins.map((pin, index) => {
-          const road = result.waypoints[start + index];
-          return { ...pin, latitude: road.latitude, longitude: road.longitude };
-        });
-        return { pins: snapped, detourRatios: detourRatios(snapped, result.legMeters.slice(start, start + pins.length)) };
-      });
+      return candidates.map(pins => pins.map(pin => {
+        const road = result.waypoints[offset++];
+        return { ...pin, latitude: road.latitude, longitude: road.longitude };
+      }));
     },
     async walkTo(next) {
       if (!isCoordinate(next)) { error = '移動先の座標が不正です。'; notify(); return; }

@@ -5,7 +5,6 @@ import SimulationControls from '../../components/SimulationControls';
 import LocationPermissionSheet from '../../components/LocationPermissionSheet';
 import MapLayout from '../../map/MapLayout';
 import { useLocation } from '../../services/useLocation';
-import { useRoadOutline } from '../../services/useRoadOutline';
 import { useAsyncAction, useBack, usePolling } from '../../hooks';
 import { arrivalState, assigneeLabel, distanceMeters, nextPinFor } from '../../domain.mjs';
 import Avatar from '../../components/Avatar';
@@ -31,7 +30,6 @@ export default function CheckInMap({ initialGame, team, user, repository, locati
   const action = useAsyncAction();
   const completed = game.status === 'completed';
   const location = useLocation(locationService, !completed);
-  const outlinePath = useRoadOutline(locationService, game.pins);
   const back = useCallback(() => { if (!action.busy) onBack(); }, [action.busy, onBack]);
   useBack(back);
   const fetchGame = useCallback(() => repository.getGame(initialGame.id), [repository, initialGame.id]);
@@ -112,7 +110,7 @@ export default function CheckInMap({ initialGame, team, user, repository, locati
     <MapLayout title="チェックイン" onBack={back} onLocate={locate}
       right={<IconButton name="menu" label="地点一覧" onPress={() => setSheet('pins')} />}
       mapProps={{ pins: game.pins, checkedPinIds: game.checkedPinIds, selectedPinId: selected, onSelectPin: id => { simulation?.stop(); setSelected(id); },
-        outlinePath, walkingPath: walk?.path, walkedPath: walk?.trail,
+        walkingPath: walk?.path, walkedPath: walk?.trail,
         teammates: teammates.map(mate => ({ id: mate.id, name: mate.name, color: trailColors[mate.color] ?? trailColors.mint, position: mate.position, trail: mate.trail })), region: game.challenge.initialRegion, position: location.position, centerRequest, editable: false }}>
       <View style={styles.row}><Text style={[textStyles.heading, styles.grow]}>{completed ? 'すべての地点に到達！' : `ピン${pinIndex + 1}にチェックイン`}</Text><Text style={textStyles.purple}>{game.checkedPinIds.length} / {game.pins.length}</Text></View>
       {!completed && <View style={styles.assignee}>

@@ -3,7 +3,6 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { Button, Message, textStyles } from '../../components/ui';
 import MapLayout from '../../map/MapLayout';
 import { useBack } from '../../hooks';
-import { useRoadOutline } from '../../services/useRoadOutline';
 import { formatKm, pathMeters } from '../../domain.mjs';
 import { scoringConfig } from '../../config.mjs';
 import Avatar from '../../components/Avatar';
@@ -47,17 +46,15 @@ function ScoreCard({ repository, gameId }) {
     <Row label="形" value={`${shape.points} / ${scoringConfig.shapeMaxPoints} 点`} />
     <Row child label="角度の正確さ" value={`${shape.angleAccuracy}%`} />
     <Row child label="辺の正確さ" value={`${shape.sideAccuracy}%`} />
-    {shape.roadAccuracy != null && <Row child label="道路との一致度" value={`${shape.roadAccuracy}%`} />}
     <Row label="距離" value={`${distance.points} / ${scoringConfig.distanceMaxPoints} 点`} />
     <Row child label="到達地点の周長" value={formatKm(distance.perimeterMeters)} />
     <Row child label="目標距離" value={formatKm(distance.targetMeters)} />
   </View>;
 }
 
-export default function GameResult({ game, team, user, repository, locationService, walkedPath, teammateTrails = [], onBack }) {
+export default function GameResult({ game, team, user, repository, walkedPath, teammateTrails = [], onBack }) {
   useBack(onBack);
   const { challenge, pins } = game;
-  const outlinePath = useRoadOutline(locationService, pins);
   const walked = Array.isArray(walkedPath) && walkedPath.length > 1 ? walkedPath : null;
   const mates = teammateTrails.filter(mate => mate.trail.length > 1)
     .map(mate => ({ id: mate.id, name: mate.name, color: trailColors[mate.color] ?? trailColors.mint, position: null, trail: mate.trail }));
@@ -68,7 +65,7 @@ export default function GameResult({ game, team, user, repository, locationServi
     return member ? { name: member.name, color: member.color } : { name: '不明', color: null };
   };
   return <MapLayout title="結果" onBack={onBack}
-    mapProps={{ pins, outlinePath, checkedPinIds: game.checkedPinIds, walkedPath: walked ?? undefined, teammates: mates, region: challenge.initialRegion, editable: false }}>
+    mapProps={{ pins, checkedPinIds: game.checkedPinIds, walkedPath: walked ?? undefined, teammates: mates, region: challenge.initialRegion, editable: false }}>
     <View style={styles.heading}>
       <Text style={[textStyles.heading, styles.grow]}>{`${challenge.symbol} ${challenge.name} 完成！`}</Text>
       <Text style={textStyles.purple}>{game.checkedPinIds.length} / {pins.length}</Text>

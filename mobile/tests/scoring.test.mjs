@@ -24,19 +24,6 @@ test('perfect square scores 100 with right angles', () => {
   for (const angle of got.shape.anglesDeg) near('anglesDeg', angle, 90, 0.2);
 });
 
-test('road fit averages each side and joins the shape accuracy as a third part', () => {
-  const got = scoreShape({ shape: 'square', points: square, targetMeters: 2000, detourRatios: [1, 1.2, 1.5, 0.9] });
-  near('roadAccuracy', got.shape.roadAccuracy, (100 + 80 + 50 + 100) / 4, 0.05);
-  near('accuracy', got.shape.accuracy, (100 + 100 + 82.5) / 3, 0.2);
-  near('total', got.total, got.shape.points + 30, 0.1);
-  assert.equal(scoreShape({ shape: 'square', points: square, targetMeters: 2000, detourRatios: [3, 3, 3, 3] }).shape.roadAccuracy, 0, 'clamped at 0');
-  for (const detourRatios of [undefined, [1, 1], [1, 1, 1, Number.NaN], [1, 1, 1, 0]]) {
-    const plain = scoreShape({ shape: 'square', points: square, targetMeters: 2000, detourRatios });
-    assert.equal(plain.shape.roadAccuracy, null);
-    near('accuracy without road fit', plain.shape.accuracy, 100, 0.2);
-  }
-});
-
 test('perfect triangle scores 100', () => {
   const h = 600 * Math.sqrt(3) / 2;
   near('total', scoreShape({ shape: 'triangle', points: [offset(0, 0), offset(600, 0), offset(300, h)], targetMeters: 1800 }).total, 100, 0.5);
@@ -127,8 +114,7 @@ test('an irregular star in Yoyogi Park matches the Go result exactly', () => {
   const got = scoreShape({ shape: 'star', points, targetMeters: 1000 });
   assert.deepEqual(got, {
     total: 59.1,
-    // roadAccuracy is preview-only (null without detour ratios); the Go result has no such field yet.
-    shape: { points: 31.9, accuracy: 45.6, angleAccuracy: 76.2, sideAccuracy: 14.9, roadAccuracy: null,
+    shape: { points: 31.9, accuracy: 45.6, angleAccuracy: 76.2, sideAccuracy: 14.9,
       anglesDeg: [38.9, 62.8, 14.3, 28.3, 35.7], sideLengthsMeters: [145.2, 189.9, 268.8, 251.4, 237.8] },
     distance: { points: 27.2, accuracy: 90.7, perimeterMeters: 1093.1, targetMeters: 1000 },
   });

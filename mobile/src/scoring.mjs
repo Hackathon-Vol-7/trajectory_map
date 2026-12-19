@@ -63,16 +63,8 @@ function compareShape(angles, sides, spec, start, reverse, config) {
   return [clamp(100 - angleDiffSum / n * config.anglePenaltyPerDeg), clamp(100 - (maxRatio / minRatio - 1) * config.sidePenaltyPerRatio)];
 }
 
-// Road fit (0-100): penalises each side by how far the walking route detours from the straight side.
-// Preview-only for now (docs/spec/services/scoring.md 8章). Returns null when the ratios are missing or invalid.
-export function roadAccuracy(detourRatios, sideCount, config = scoringConfig) {
-  if (!Array.isArray(detourRatios) || detourRatios.length !== sideCount || !detourRatios.every(ratio => Number.isFinite(ratio) && ratio > 0)) return null;
-  const fits = detourRatios.map(ratio => clamp(100 - (Math.max(ratio, 1) - 1) * 100 * config.detourPenaltyRatio));
-  return fits.reduce((sum, value) => sum + value, 0) / fits.length;
-}
-
 // points: actual arrival positions in connection order. Returns the Score breakdown without gameId/logicVersion.
-export function scoreShape({ shape, points, targetMeters, detourRatios }, config = scoringConfig) {
+export function scoreShape({ shape, points, targetMeters }, config = scoringConfig) {
   const spec = Object.hasOwn(shapeSpecs, shape) ? shapeSpecs[shape] : null;
   if (!spec) throw new Error(scoringErrors.unknownShape);
   if (!Array.isArray(points) || points.length !== spec.angles.length) throw new Error(scoringErrors.pointCount);
@@ -81,14 +73,13 @@ export function scoreShape({ shape, points, targetMeters, detourRatios }, config
   const sides = sideLengths(points);
   if (sides.some(side => side < config.minSideLengthMeters)) throw new Error(scoringErrors.degenerateShape);
   const angles = interiorAngles(points);
-  const road = roadAccuracy(detourRatios, points.length, config);
 
   // Try every start vertex in both directions; keep the first best shape accuracy (ties keep the earlier one).
   let best = null;
   for (let start = 0; start < points.length; start++) {
     for (const reverse of [false, true]) {
       const [angleAccuracy, sideAccuracy] = compareShape(angles, sides, spec, start, reverse, config);
-      const accuracy = road === null ? (angleAccuracy + sideAccuracy) / 2 : (angleAccuracy + sideAccuracy + road) / 3;
+      const accuracy = (angleAccuracy + sideAccuracy) / 2;
       if (!best || accuracy > best.accuracy) best = { angleAccuracy, sideAccuracy, accuracy };
     }
   }
@@ -100,7 +91,7 @@ export function scoreShape({ shape, points, targetMeters, detourRatios }, config
     total: round1(shapePoints + distancePoints),
     shape: {
       points: round1(shapePoints), accuracy: round1(best.accuracy),
-      angleAccuracy: round1(best.angleAccuracy), sideAccuracy: round1(best.sideAccuracy), roadAccuracy: road === null ? null : round1(road),
+      angleAccuracy: round1(best.angleAccuracy), sideAccuracy: round1(best.sideAccuracy),
       anglesDeg: angles.map(round1), sideLengthsMeters: sides.map(round1),
     },
     distance: {

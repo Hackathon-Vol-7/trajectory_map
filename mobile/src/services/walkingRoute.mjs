@@ -21,18 +21,7 @@ export function validateRoutePayload(payload, count) {
     if (!isCoordinate(point)) throw new Error('徒歩経路の座標が不正です。');
     return point;
   }
-  const legs = payload.routes[0].legs;
-  if (!Array.isArray(legs) || legs.length !== count - 1 || !legs.every(leg => Number.isFinite(leg?.distance) && leg.distance >= 0)) {
-    throw new Error('徒歩経路が見つかりません。ピンを道路の近くへ移動してください。');
-  }
-  return { path: geometry.coordinates.map(coordinate), waypoints: payload.waypoints.map(item => coordinate(item.location)), legMeters: legs.map(leg => leg.distance) };
-}
-// Road length ÷ straight length for each side of the closed loop (pin N -> pin 1 last); sides under 1 m count as 1.
-export function detourRatios(pins, legMeters) {
-  return pins.map((pin, index) => {
-    const straight = distanceMeters(pin, pins[(index + 1) % pins.length]);
-    return straight === null || straight < 1 ? 1 : legMeters[index] / straight;
-  });
+  return { path: geometry.coordinates.map(coordinate), waypoints: payload.waypoints.map(item => coordinate(item.location)) };
 }
 export function assertReachable(pins, waypoints) {
   pins.forEach((pin, index) => {

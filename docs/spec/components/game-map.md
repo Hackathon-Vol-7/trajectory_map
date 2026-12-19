@@ -1,7 +1,7 @@
 # 地図共通部品
 
-- props: `pins`, `checkedPinIds`, `selectedPinId`, `onSelectPin`, `onMapPress`, `onMovePin`, `region`, `position`, `centerRequest`, `editable`, `bottomPadding`, `walkingPath`, `walkedPath`, `teammates`, `outlinePath`。
-- 図形の線（お手本、紫の破線）: `outlinePath`（既定値は空配列。道路に沿った輪郭、`../services/walking-route.md`）が2点以上ならそれを描く。そうでなければpinsの順に直線で結び、3点以上は最後を先頭へ接続する。徒歩経路を青、歩行済み軌跡を緑で重ねる。
+- props: `pins`, `checkedPinIds`, `selectedPinId`, `onSelectPin`, `onMapPress`, `onMovePin`, `region`, `position`, `centerRequest`, `editable`, `bottomPadding`, `walkingPath`, `walkedPath`, `teammates`。
+- pinsの順に線を描き、3点以上は最後を先頭へ接続する。線はお手本として紫の破線。徒歩経路を青、歩行済み軌跡を緑で重ねる。
 - ピンは番号・到達チェックを表示。選択中は黄色の外周。座標更新でピンIDは変えない。
 - 現在位置は青い点と半透明の精度円。未取得なら表示しない。
 - 編集可能な場合だけ地図タップとドラッグを編集イベントとして通知する。

@@ -56,8 +56,7 @@ track_mapping/
 │   │       ├── location.js             # expo-location のラッパー
 │   │       ├── walkingRoute.mjs       # 徒歩経路API・座標検証・リクエスト間隔制御
 │   │       ├── mockLocation.mjs       # GPS不要の模擬散歩サービス（模擬メンバーの散歩を含む）
-│   │       ├── useLocation.js          # 権限・測位状態のフック
-│   │       └── useRoadOutline.js       # 道路に沿った図形の線を取得するフック
+│   │       └── useLocation.js          # 権限・測位状態のフック
 │   └── tests/
 │       ├── domain.test.mjs             # npm run test:logic
 │       ├── walkingRoute.test.mjs      # 徒歩経路とエラー処理

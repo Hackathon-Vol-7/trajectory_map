@@ -79,12 +79,11 @@ export function placementCandidates(pins, config = defaultPlacement) {
 }
 
 // The snapped candidate with the highest total score; ties keep the earlier candidate.
-// candidates: { pins, detourRatios }[] from snapCandidates; returns the winning pins.
 export function choosePlacement(candidates, challenge, config = scoringConfig) {
   let best = candidates[0], bestTotal = -Infinity;
-  for (const candidate of candidates) {
-    const { total } = scoreShape({ shape: challenge.shape, points: candidate.pins, targetMeters: challenge.targetMeters, detourRatios: candidate.detourRatios }, config);
-    if (total > bestTotal) { best = candidate; bestTotal = total; }
+  for (const points of candidates) {
+    const { total } = scoreShape({ shape: challenge.shape, points, targetMeters: challenge.targetMeters }, config);
+    if (total > bestTotal) { best = points; bestTotal = total; }
   }
-  return best.pins;
+  return best;
 }
