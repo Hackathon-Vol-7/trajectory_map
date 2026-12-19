@@ -11,6 +11,9 @@ import (
 	"github.com/google/uuid"
 )
 
+// MaxAuthJSONBodyBytes は認証・ユーザー API が受け付ける JSON リクエストボディの上限（64 KiB）。
+const MaxAuthJSONBodyBytes int64 = 64 * 1024
+
 // Handler は認証・ユーザー API の Gin HTTP ハンドラ群。
 type Handler struct {
 	service     *Service
@@ -34,7 +37,7 @@ func (h *Handler) RegisterRoutes(router *gin.Engine) {
 	v1.Use(RequestIDMiddleware())
 
 	authGroup := v1.Group("/auth")
-	authGroup.Use(NoStoreMiddleware())
+	authGroup.Use(NoStoreMiddleware(), MaxBodyBytesMiddleware(MaxAuthJSONBodyBytes))
 	{
 		authGroup.POST("/session", RateLimitMiddleware(h.rateLimiter), h.CreateSession)
 		authGroup.POST("/refresh", RateLimitMiddleware(h.rateLimiter), h.Refresh)
@@ -43,7 +46,7 @@ func (h *Handler) RegisterRoutes(router *gin.Engine) {
 	}
 
 	usersGroup := v1.Group("/users")
-	usersGroup.Use(NoStoreMiddleware(), RequireAuth(h.service))
+	usersGroup.Use(NoStoreMiddleware(), MaxBodyBytesMiddleware(MaxAuthJSONBodyBytes), RequireAuth(h.service))
 	{
 		usersGroup.GET("/me", h.GetMe)
 		usersGroup.PATCH("/me", RequireActiveUser(), h.UpdateProfile)
@@ -54,8 +57,8 @@ func (h *Handler) RegisterRoutes(router *gin.Engine) {
 // CreateSession は POST /api/v1/auth/session を処理する。
 func (h *Handler) CreateSession(c *gin.Context) {
 	var req CreateSessionInput
-	if err := decodeJSONBody(c.Request.Body, &req); err != nil {
-		writeAppError(c, newAppError(http.StatusBadRequest, ErrCodeInvalidRequest, "入力内容を確認してください。"))
+	if err := decodeJSONBody(c, &req); err != nil {
+		writeDecodeError(c, err)
 		return
 	}
 
@@ -86,8 +89,8 @@ func (h *Handler) Register(c *gin.Context) {
 	}
 
 	var req RegisterInput
-	if err := decodeJSONBody(c.Request.Body, &req); err != nil {
-		writeAppError(c, newAppError(http.StatusBadRequest, ErrCodeInvalidRequest, "入力内容を確認してください。"))
+	if err := decodeJSONBody(c, &req); err != nil {
+		writeDecodeError(c, err)
 		return
 	}
 
@@ -102,8 +105,8 @@ func (h *Handler) Register(c *gin.Context) {
 // Refresh は POST /api/v1/auth/refresh を処理する。
 func (h *Handler) Refresh(c *gin.Context) {
 	var req RefreshInput
-	if err := decodeJSONBody(c.Request.Body, &req); err != nil {
-		writeAppError(c, newAppError(http.StatusBadRequest, ErrCodeInvalidRequest, "入力内容を確認してください。"))
+	if err := decodeJSONBody(c, &req); err != nil {
+		writeDecodeError(c, err)
 		return
 	}
 
@@ -125,14 +128,14 @@ func (h *Handler) Logout(c *gin.Context) {
 
 	var req LogoutInput
 	if c.Request.Body != nil {
-		bodyBytes, err := io.ReadAll(c.Request.Body)
+		bodyBytes, err := readLimitedBody(c, MaxAuthJSONBodyBytes)
 		if err != nil {
-			writeAppError(c, newAppError(http.StatusBadRequest, ErrCodeInvalidRequest, "入力内容を確認してください。"))
+			writeDecodeError(c, err)
 			return
 		}
 		if len(bytes.TrimSpace(bodyBytes)) > 0 {
 			if err := decodeJSONBytes(bodyBytes, &req); err != nil {
-				writeAppError(c, newAppError(http.StatusBadRequest, ErrCodeInvalidRequest, "入力内容を確認してください。"))
+				writeDecodeError(c, err)
 				return
 			}
 		}
@@ -194,8 +197,8 @@ func (h *Handler) UpdateProfile(c *gin.Context) {
 	}
 
 	var raw patchProfileRequest
-	if err := decodeJSONBody(c.Request.Body, &raw); err != nil {
-		writeAppError(c, newAppError(http.StatusBadRequest, ErrCodeInvalidRequest, "入力内容を確認してください。"))
+	if err := decodeJSONBody(c, &raw); err != nil {
+		writeDecodeError(c, err)
 		return
 	}
 
@@ -243,8 +246,8 @@ func (h *Handler) DeleteMe(c *gin.Context) {
 	}
 
 	var req DeleteMeInput
-	if err := decodeJSONBody(c.Request.Body, &req); err != nil {
-		writeAppError(c, newAppError(http.StatusBadRequest, ErrCodeInvalidRequest, "入力内容を確認してください。"))
+	if err := decodeJSONBody(c, &req); err != nil {
+		writeDecodeError(c, err)
 		return
 	}
 
@@ -288,15 +291,29 @@ func requestMetaFromGin(c *gin.Context) RequestMeta {
 	}
 }
 
-func decodeJSONBody(body io.Reader, dst any) error {
-	if body == nil {
-		return errors.New("empty body")
+func readLimitedBody(c *gin.Context, maxBytes int64) ([]byte, error) {
+	if c.Request.Body == nil {
+		return nil, errors.New("empty body")
 	}
-	raw, err := io.ReadAll(body)
+	limited := http.MaxBytesReader(c.Writer, c.Request.Body, maxBytes)
+	return io.ReadAll(limited)
+}
+
+func decodeJSONBody(c *gin.Context, dst any) error {
+	raw, err := readLimitedBody(c, MaxAuthJSONBodyBytes)
 	if err != nil {
 		return err
 	}
 	return decodeJSONBytes(raw, dst)
+}
+
+func writeDecodeError(c *gin.Context, err error) {
+	var maxBytesErr *http.MaxBytesError
+	if errors.As(err, &maxBytesErr) {
+		writeAppError(c, newAppError(http.StatusRequestEntityTooLarge, ErrCodePayloadTooLarge, "リクエストサイズが大きすぎます。"))
+		return
+	}
+	writeAppError(c, newAppError(http.StatusBadRequest, ErrCodeInvalidRequest, "入力内容を確認してください。"))
 }
 
 func decodeJSONBytes(raw []byte, dst any) error {

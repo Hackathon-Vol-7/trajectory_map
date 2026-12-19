@@ -63,23 +63,32 @@ func (s *PostgresAuthStore) WithinTransaction(ctx context.Context, fn func(txCtx
 	if err != nil {
 		return fmt.Errorf("auth pg: begin tx: %w", err)
 	}
+	committed := false
 	defer func() {
 		if r := recover(); r != nil {
 			_ = tx.Rollback(ctx)
 			panic(r)
 		}
-		if err != nil {
+		if !committed {
 			_ = tx.Rollback(ctx)
 		}
 	}()
 
 	txCtx := context.WithValue(ctx, pgTxContextKey{}, tx)
 	if err = fn(txCtx); err != nil {
+		// 再利用検知時は同一ファミリーの失効を確定させてから ErrRefreshTokenReused を返す。
+		if errors.Is(err, ErrRefreshTokenReused) {
+			if commitErr := tx.Commit(ctx); commitErr != nil {
+				return fmt.Errorf("auth pg: commit reuse revocation tx: %w", commitErr)
+			}
+			committed = true
+		}
 		return err
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("auth pg: commit tx: %w", err)
 	}
+	committed = true
 	return nil
 }
 
@@ -334,19 +343,25 @@ WHERE token_hash = $1
 	return sess, nil
 }
 
-// Rotate は SELECT ... FOR UPDATE で原子的ローテーションを実行し、再利用検知時はファミリー全失効をコミットした上で ErrRefreshTokenReused を返す。
+// Rotate は SELECT ... FOR UPDATE で原子的ローテーションを実行し、再利用検知時はファミリー全失効を確定した上で ErrRefreshTokenReused を返す。
+// 呼び出し元の ctx にトランザクションが含まれる場合はそのトランザクション上で実行する。
 func (r pgSessionRepo) Rotate(ctx context.Context, params RotateSessionParams) (*AuthSession, error) {
 	s := r.store
-	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
-	if err != nil {
-		return nil, fmt.Errorf("auth pg: begin rotate tx: %w", err)
-	}
+	tx, hasOuterTx := ctx.Value(pgTxContextKey{}).(pgx.Tx)
+	ownedTx := !hasOuterTx || tx == nil
 	committed := false
-	defer func() {
-		if !committed {
-			_ = tx.Rollback(ctx)
+	if ownedTx {
+		var err error
+		tx, err = s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+		if err != nil {
+			return nil, fmt.Errorf("auth pg: begin rotate tx: %w", err)
 		}
-	}()
+		defer func() {
+			if !committed {
+				_ = tx.Rollback(ctx)
+			}
+		}()
+	}
 
 	const selectForUpdate = `
 SELECT id, user_id, token_family_id, token_hash, device_id, device_name, platform,
@@ -371,10 +386,12 @@ WHERE token_family_id = $3 AND revoked_at IS NULL
 		if _, err := tx.Exec(ctx, revokeFamily, now, string(RevokedReasonTokenReuse), current.TokenFamilyID); err != nil {
 			return nil, mapPGError(err)
 		}
-		if err := tx.Commit(ctx); err != nil {
-			return nil, fmt.Errorf("auth pg: commit reuse revocation: %w", err)
+		if ownedTx {
+			if err := tx.Commit(ctx); err != nil {
+				return nil, fmt.Errorf("auth pg: commit reuse revocation: %w", err)
+			}
+			committed = true
 		}
-		committed = true
 		return nil, ErrRefreshTokenReused
 	}
 	if current.RevokedAt != nil {
@@ -441,10 +458,12 @@ INSERT INTO auth_sessions (
 		return nil, mapPGError(err)
 	}
 
-	if err := tx.Commit(ctx); err != nil {
-		return nil, fmt.Errorf("auth pg: commit rotate tx: %w", err)
+	if ownedTx {
+		if err := tx.Commit(ctx); err != nil {
+			return nil, fmt.Errorf("auth pg: commit rotate tx: %w", err)
+		}
+		committed = true
 	}
-	committed = true
 	return next, nil
 }
 

@@ -3,6 +3,7 @@ package auth
 import (
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"strconv"
 	"strings"
@@ -47,6 +48,7 @@ type Config struct {
 	RequiredTermsVersion    string
 	DatabaseURL             string
 	CORSAllowedOrigins      []string
+	TrustedProxies          []string
 	AuthRateLimitPerMin     int
 	AllowPrivateAvatarURL   bool
 }
@@ -68,6 +70,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		RequiredTermsVersion:    strings.TrimSpace(getenv("REQUIRED_TERMS_VERSION")),
 		DatabaseURL:             strings.TrimSpace(getenv("DATABASE_URL")),
 		CORSAllowedOrigins:      parseOrigins(getenv("CORS_ALLOWED_ORIGINS")),
+		TrustedProxies:          parseCSVList(getenv("TRUSTED_PROXIES")),
 		AllowPrivateAvatarURL:   strings.EqualFold(strings.TrimSpace(getenv("ALLOW_PRIVATE_AVATAR_URL")), "true"),
 		Auth0JWKSCacheTTL:       defaultAuth0JWKSCacheTTL,
 		Auth0ClockSkew:          defaultAuth0ClockSkew,
@@ -158,6 +161,13 @@ func (c Config) Validate() error {
 	if c.AuthRateLimitPerMin <= 0 {
 		return errors.New("auth config: AUTH_RATE_LIMIT_PER_MIN must be positive")
 	}
+	for _, proxy := range c.TrustedProxies {
+		if net.ParseIP(proxy) == nil {
+			if _, _, err := net.ParseCIDR(proxy); err != nil {
+				return fmt.Errorf("auth config: invalid TRUSTED_PROXIES entry %q", proxy)
+			}
+		}
+	}
 	return nil
 }
 
@@ -181,19 +191,27 @@ func parseDurationOrDefault(raw string, fallback time.Duration, envName string) 
 }
 
 func parseOrigins(raw string) []string {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return []string{"*"}
-	}
-	parts := strings.Split(trimmed, ",")
-	origins := make([]string, 0, len(parts))
-	for _, part := range parts {
-		if o := strings.TrimSpace(part); o != "" {
-			origins = append(origins, o)
-		}
-	}
+	origins := parseCSVList(raw)
 	if len(origins) == 0 {
 		return []string{"*"}
 	}
 	return origins
+}
+
+func parseCSVList(raw string) []string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil
+	}
+	parts := strings.Split(trimmed, ",")
+	items := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if item := strings.TrimSpace(part); item != "" {
+			items = append(items, item)
+		}
+	}
+	if len(items) == 0 {
+		return nil
+	}
+	return items
 }

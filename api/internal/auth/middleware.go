@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"errors"
 	"math"
 	"net/http"
@@ -187,14 +188,41 @@ func extractBearerToken(header string) (string, bool) {
 	return token, true
 }
 
+// ConfigureTrustedProxies は Gin の信頼プロキシを明示設定する。
+// trustedProxies が空の場合はプロキシヘッダーを一切信頼しない（SetTrustedProxies(nil)）。
+func ConfigureTrustedProxies(router *gin.Engine, trustedProxies []string) error {
+	if len(trustedProxies) == 0 {
+		return router.SetTrustedProxies(nil)
+	}
+	return router.SetTrustedProxies(trustedProxies)
+}
+
+// MaxBodyBytesMiddleware はリクエストボディの読み込み上限を http.MaxBytesReader で制限する。
+func MaxBodyBytesMiddleware(maxBytes int64) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if c.Request.Body != nil && maxBytes > 0 {
+			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBytes)
+		}
+		c.Next()
+	}
+}
+
 // IPRateLimiter は IP ごとの 1 分間固定ウィンドウ方式のレート制限器。
 type IPRateLimiter struct {
-	mu          sync.Mutex
-	limitPerMin int
-	window      time.Duration
-	now         func() time.Time
-	buckets     map[string]rateBucket
+	mu              sync.Mutex
+	limitPerMin     int
+	window          time.Duration
+	cleanupInterval time.Duration
+	maxBuckets      int
+	lastCleanup     time.Time
+	now             func() time.Time
+	buckets         map[string]rateBucket
 }
+
+const (
+	defaultRateLimitCleanupInterval = time.Minute
+	defaultRateLimitMaxBuckets      = 10_000
+)
 
 type rateBucket struct {
 	count   int
@@ -207,19 +235,27 @@ func NewIPRateLimiter(limitPerMin int, now func() time.Time) *IPRateLimiter {
 		now = func() time.Time { return time.Now().UTC() }
 	}
 	return &IPRateLimiter{
-		limitPerMin: limitPerMin,
-		window:      time.Minute,
-		now:         now,
-		buckets:     make(map[string]rateBucket),
+		limitPerMin:     limitPerMin,
+		window:          time.Minute,
+		cleanupInterval: defaultRateLimitCleanupInterval,
+		maxBuckets:      defaultRateLimitMaxBuckets,
+		lastCleanup:     now().UTC(),
+		now:             now,
+		buckets:         make(map[string]rateBucket),
 	}
 }
 
 // Allow は指定 IP のリクエスト可否と、超過時の Retry-After 秒数を返す。
+// 期限切れバケットは一定間隔または上限到達時に自動削除する。
 func (l *IPRateLimiter) Allow(ip string) (bool, int) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
 	now := l.now().UTC()
+	if now.Sub(l.lastCleanup) >= l.cleanupInterval || len(l.buckets) >= l.maxBuckets {
+		l.cleanupLocked(now)
+	}
+
 	b, exists := l.buckets[ip]
 	if !exists || !now.Before(b.resetAt) {
 		l.buckets[ip] = rateBucket{
@@ -238,6 +274,51 @@ func (l *IPRateLimiter) Allow(ip string) (bool, int) {
 	b.count++
 	l.buckets[ip] = b
 	return true, 0
+}
+
+// Cleanup は現在時刻時点で期限切れのバケットをすべて削除し、削除件数を返す。
+func (l *IPRateLimiter) Cleanup() int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.cleanupLocked(l.now().UTC())
+}
+
+// StartCleanup は ctx がキャンセルされるまで一定間隔で期限切れバケットを削除する。
+func (l *IPRateLimiter) StartCleanup(ctx context.Context, interval time.Duration) {
+	if interval <= 0 {
+		interval = defaultRateLimitCleanupInterval
+	}
+	go func() {
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				l.Cleanup()
+			}
+		}
+	}()
+}
+
+// BucketCount は現在保持しているバケット数を返す。
+func (l *IPRateLimiter) BucketCount() int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return len(l.buckets)
+}
+
+func (l *IPRateLimiter) cleanupLocked(now time.Time) int {
+	removed := 0
+	for ip, b := range l.buckets {
+		if !now.Before(b.resetAt) {
+			delete(l.buckets, ip)
+			removed++
+		}
+	}
+	l.lastCleanup = now
+	return removed
 }
 
 // RateLimitMiddleware は未認証エンドポイント向けレート制限ミドルウェア。

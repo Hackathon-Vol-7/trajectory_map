@@ -69,11 +69,16 @@ func newTestRouter(t *testing.T, pingDB func(context.Context) error) *gin.Engine
 		t.Fatalf("NewService failed: %v", err)
 	}
 
-	return newRouter(routerDeps{
+	router, err := newRouter(routerDeps{
 		corsAllowedOrigins: cfg.CORSAllowedOrigins,
+		trustedProxies:     cfg.TrustedProxies,
 		pingDB:             pingDB,
 		authHandler:        auth.NewHandler(svc, nil),
 	})
+	if err != nil {
+		t.Fatalf("newRouter failed: %v", err)
+	}
+	return router
 }
 
 func TestCORSPreflight(t *testing.T) {

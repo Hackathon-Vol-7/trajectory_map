@@ -132,6 +132,9 @@ func newTestEnv(t *testing.T, modifyCfg func(*Config)) *testEnv {
 	}
 
 	router := gin.New()
+	if err := ConfigureTrustedProxies(router, cfg.TrustedProxies); err != nil {
+		t.Fatalf("ConfigureTrustedProxies failed: %v", err)
+	}
 	router.Use(CORSMiddleware(cfg.CORSAllowedOrigins))
 	handler := NewHandler(svc, NewIPRateLimiter(cfg.AuthRateLimitPerMin, clock.Now))
 	handler.RegisterRoutes(router)
@@ -847,5 +850,189 @@ func TestLoadConfigValidation(t *testing.T) {
 	}
 	if _, err := LoadConfig(func(k string) string { return shortSecret[k] }); err == nil {
 		t.Fatalf("expected error for short APP_JWT_SECRET")
+	}
+
+	// TRUSTED_PROXIES の CIDR / IP 検証
+	withProxies := map[string]string{
+		"AUTH0_DOMAIN":           "example.jp.auth0.com",
+		"AUTH0_AUDIENCE":         "https://api.track-mapping.example",
+		"APP_JWT_SECRET":         "0123456789abcdef0123456789abcdef",
+		"REQUIRED_TERMS_VERSION": "2026-12-01",
+		"TRUSTED_PROXIES":        "127.0.0.1, 10.0.0.0/8",
+	}
+	cfgProxies, err := LoadConfig(func(k string) string { return withProxies[k] })
+	if err != nil || len(cfgProxies.TrustedProxies) != 2 {
+		t.Fatalf("expected valid TRUSTED_PROXIES, got cfg=%+v err=%v", cfgProxies.TrustedProxies, err)
+	}
+	badProxy := map[string]string{
+		"AUTH0_DOMAIN":           "example.jp.auth0.com",
+		"AUTH0_AUDIENCE":         "https://api.track-mapping.example",
+		"APP_JWT_SECRET":         "0123456789abcdef0123456789abcdef",
+		"REQUIRED_TERMS_VERSION": "2026-12-01",
+		"TRUSTED_PROXIES":        "not-an-ip",
+	}
+	if _, err := LoadConfig(func(k string) string { return badProxy[k] }); err == nil {
+		t.Fatalf("expected error for invalid TRUSTED_PROXIES")
+	}
+}
+
+func TestJSONBodySizeLimit(t *testing.T) {
+	env := newTestEnv(t, nil)
+	oversized := `{"auth0AccessToken":"` + strings.Repeat("a", int(MaxAuthJSONBodyBytes)+128) + `"}`
+
+	rec := env.doJSON(t, http.MethodPost, "/api/v1/auth/session", oversized, nil)
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("expected 413 for oversized session body, got %d: %s", rec.Code, rec.Body.String())
+	}
+	errResp := decodeError(t, rec)
+	if errResp.Error.Code != ErrCodePayloadTooLarge || errResp.Error.TraceID != rec.Header().Get("X-Request-Id") {
+		t.Fatalf("unexpected 413 error response: %+v", errResp)
+	}
+
+	// Logout も同様にサイズ上限が効くこと
+	sess := env.login(t, "size.tok.en", "auth0|size-1")
+	oversizedLogout := `{"pad":"` + strings.Repeat("b", int(MaxAuthJSONBodyBytes)+128) + `"}`
+	logoutRec := env.doJSON(t, http.MethodPost, "/api/v1/auth/logout", oversizedLogout, map[string]string{
+		"Authorization": "Bearer " + sess.AccessToken,
+	})
+	if logoutRec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("expected 413 for oversized logout body, got %d: %s", logoutRec.Code, logoutRec.Body.String())
+	}
+}
+
+type failingAuditRepo struct {
+	mu       sync.Mutex
+	inner    AuditLogRepository
+	failOn   AuditAction
+	failOnce bool
+}
+
+func (r *failingAuditRepo) Record(ctx context.Context, entry *AuditLog) error {
+	r.mu.Lock()
+	shouldFail := r.failOnce && entry.Action == r.failOn
+	if shouldFail {
+		r.failOnce = false
+	}
+	r.mu.Unlock()
+	if shouldFail {
+		return errors.New("simulated audit log write failure")
+	}
+	return r.inner.Record(ctx, entry)
+}
+
+func TestRefreshAtomicRollbackOnAuditLogFailure(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	cfg := testConfig()
+	store := NewMemoryAuthStore()
+	auditWrapper := &failingAuditRepo{
+		inner:    store.AuditLogsRepo(),
+		failOn:   AuditActionSessionRefreshed,
+		failOnce: true,
+	}
+	verifier := newFakeAuth0Verifier()
+	clock := newTestClock(time.Date(2026, 12, 18, 5, 30, 0, 0, time.UTC))
+
+	svc, err := NewService(ServiceDeps{
+		Config:        cfg,
+		TxManager:     store,
+		Users:         store.Users(),
+		Sessions:      store.Sessions(),
+		AuditLogs:     auditWrapper,
+		Auth0Verifier: verifier,
+		Now:           clock.Now,
+	})
+	if err != nil {
+		t.Fatalf("NewService: %v", err)
+	}
+	router := gin.New()
+	if err := ConfigureTrustedProxies(router, nil); err != nil {
+		t.Fatalf("ConfigureTrustedProxies: %v", err)
+	}
+	NewHandler(svc, NewIPRateLimiter(100, clock.Now)).RegisterRoutes(router)
+	env := &testEnv{cfg: cfg, store: store, verifier: verifier, clock: clock, service: svc, router: router}
+
+	sess := env.login(t, "atomic.tok.en", "auth0|atomic-1")
+
+	// 1回目のリフレッシュは監査ログ書き込み失敗で 500
+	failRec := env.doJSON(t, http.MethodPost, "/api/v1/auth/refresh", map[string]any{
+		"refreshToken": sess.RefreshToken,
+	}, nil)
+	if failRec.Code != http.StatusInternalServerError {
+		t.Fatalf("expected 500 when audit log fails, got %d: %s", failRec.Code, failRec.Body.String())
+	}
+
+	// トークンローテーションもロールバックされているため、旧 Access Token はまだ有効で、
+	// 同じ Refresh Token でリトライすると 200（refresh_token_reused にならない）
+	if meRec := env.doJSON(t, http.MethodGet, "/api/v1/users/me", nil, map[string]string{
+		"Authorization": "Bearer " + sess.AccessToken,
+	}); meRec.Code != http.StatusOK {
+		t.Fatalf("expected original access token to remain valid after rollback, got %d", meRec.Code)
+	}
+
+	retryRec := env.doJSON(t, http.MethodPost, "/api/v1/auth/refresh", map[string]any{
+		"refreshToken": sess.RefreshToken,
+	}, nil)
+	if retryRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 on retry after rollback, got %d: %s", retryRec.Code, retryRec.Body.String())
+	}
+}
+
+func TestRateLimiterExpiredBucketCleanupAndTrustedProxies(t *testing.T) {
+	clock := newTestClock(time.Date(2026, 12, 18, 5, 30, 0, 0, time.UTC))
+	limiter := NewIPRateLimiter(2, clock.Now)
+
+	for _, ip := range []string{"198.51.100.1", "198.51.100.2", "198.51.100.3"} {
+		if ok, _ := limiter.Allow(ip); !ok {
+			t.Fatalf("expected first request for %s to pass", ip)
+		}
+	}
+	if limiter.BucketCount() != 3 {
+		t.Fatalf("expected 3 buckets, got %d", limiter.BucketCount())
+	}
+
+	// 1分経過後に別 IP で Allow すると期限切れの 3 バケットが自動削除されること
+	clock.Advance(61 * time.Second)
+	if ok, _ := limiter.Allow("198.51.100.99"); !ok {
+		t.Fatalf("expected request after window to pass")
+	}
+	if limiter.BucketCount() != 1 {
+		t.Fatalf("expected expired buckets cleaned up leaving 1 bucket, got %d", limiter.BucketCount())
+	}
+
+	// さらに1分経過後に Cleanup() で 0 件になること
+	clock.Advance(61 * time.Second)
+	if removed := limiter.Cleanup(); removed != 1 || limiter.BucketCount() != 0 {
+		t.Fatalf("expected Cleanup to remove 1 bucket, removed=%d remaining=%d", removed, limiter.BucketCount())
+	}
+
+	// TRUSTED_PROXIES 未設定（nil）では X-Forwarded-For 偽装でレート制限を回避できないこと
+	envUntrusted := newTestEnv(t, func(c *Config) {
+		c.AuthRateLimitPerMin = 2
+		c.TrustedProxies = nil
+	})
+	for i, spoofIP := range []string{"203.0.113.10", "203.0.113.11", "203.0.113.12"} {
+		rec := envUntrusted.doJSON(t, http.MethodPost, "/api/v1/auth/refresh", map[string]any{"refreshToken": "invalid"}, map[string]string{
+			"X-Forwarded-For": spoofIP,
+		})
+		if i < 2 && rec.Code != http.StatusUnauthorized {
+			t.Fatalf("request %d: expected 401, got %d", i+1, rec.Code)
+		}
+		if i == 2 && rec.Code != http.StatusTooManyRequests {
+			t.Fatalf("request 3 with spoofed X-Forwarded-For must be rate limited (429), got %d", rec.Code)
+		}
+	}
+
+	// TRUSTED_PROXIES にプロキシ IP (httptest の既定 RemoteAddr 192.0.2.1) を明示設定した場合は X-Forwarded-For が使われること
+	envTrusted := newTestEnv(t, func(c *Config) {
+		c.AuthRateLimitPerMin = 1
+		c.TrustedProxies = []string{"192.0.2.1"}
+	})
+	for _, clientIP := range []string{"203.0.113.20", "203.0.113.21"} {
+		rec := envTrusted.doJSON(t, http.MethodPost, "/api/v1/auth/refresh", map[string]any{"refreshToken": "invalid"}, map[string]string{
+			"X-Forwarded-For": clientIP,
+		})
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("expected trusted proxy client %s to pass rate limit, got %d", clientIP, rec.Code)
+		}
 	}
 }

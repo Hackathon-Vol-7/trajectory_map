@@ -15,6 +15,7 @@ import (
 // Error codes defined by docs/spec/services/auth-api.md.
 const (
 	ErrCodeInvalidRequest       = "invalid_request"
+	ErrCodePayloadTooLarge      = "payload_too_large"
 	ErrCodeUnauthorized         = "unauthorized"
 	ErrCodeForbidden            = "forbidden"
 	ErrCodeNotFound             = "not_found"
@@ -506,7 +507,18 @@ func (s *Service) Register(ctx context.Context, authUser *User, sessionID uuid.U
 	}, nil
 }
 
+type refreshUserBlockedError struct {
+	userID  uuid.UUID
+	status  UserStatus
+	missing bool
+}
+
+func (e *refreshUserBlockedError) Error() string {
+	return "auth: refresh user blocked"
+}
+
 // Refresh は仕様書 6 章に従い Refresh Token をローテーションし新ペアを発行する。
+// ローテーション・ユーザー状態確認・監査ログ記録を単一トランザクションで原子的に実行する。
 func (s *Service) Refresh(ctx context.Context, in RefreshInput, meta RequestMeta) (*SessionResponse, error) {
 	if !ValidateRefreshTokenFormat(in.RefreshToken) {
 		return nil, newAppError(http.StatusUnauthorized, ErrCodeRefreshTokenInvalid, "セッションが無効です。再度ログインしてください。")
@@ -520,69 +532,93 @@ func (s *Service) Refresh(ctx context.Context, in RefreshInput, meta RequestMeta
 	now := s.now().UTC()
 	newSessionID := uuid.New()
 
-	newSession, err := s.sessions.Rotate(ctx, RotateSessionParams{
-		CurrentTokenHash: currentHash,
-		NewSessionID:     newSessionID,
-		NewTokenHash:     newRefreshHash,
-		IPAddress:        normalizeIPPtr(meta.IPAddress),
-		UserAgent:        cloneStringPtr(meta.UserAgent),
-		SlidingTTL:       s.cfg.RefreshTokenTTL,
-		Now:              now,
+	var (
+		newSession  *AuthSession
+		user        *User
+		accessToken string
+		expiresIn   int
+	)
+
+	txErr := s.tx.WithinTransaction(ctx, func(txCtx context.Context) error {
+		rotated, err := s.sessions.Rotate(txCtx, RotateSessionParams{
+			CurrentTokenHash: currentHash,
+			NewSessionID:     newSessionID,
+			NewTokenHash:     newRefreshHash,
+			IPAddress:        normalizeIPPtr(meta.IPAddress),
+			UserAgent:        cloneStringPtr(meta.UserAgent),
+			SlidingTTL:       s.cfg.RefreshTokenTTL,
+			Now:              now,
+		})
+		if err != nil {
+			return err
+		}
+
+		u, err := s.users.FindByID(txCtx, rotated.UserID)
+		if err != nil {
+			if errors.Is(err, ErrNotFound) {
+				return &refreshUserBlockedError{userID: rotated.UserID, missing: true}
+			}
+			return err
+		}
+
+		if u.Status == UserStatusSuspended || u.Status == UserStatusDeleted {
+			return &refreshUserBlockedError{userID: u.ID, status: u.Status}
+		}
+
+		tok, expIn, err := s.tokens.IssueAccessToken(u, rotated.ID, now)
+		if err != nil {
+			return err
+		}
+
+		actorID := u.ID
+		if err := s.auditLogs.Record(txCtx, &AuditLog{
+			ID:          uuid.New(),
+			ActorUserID: &actorID,
+			Action:      AuditActionSessionRefreshed,
+			TargetType:  "auth_session",
+			TargetID:    rotated.ID.String(),
+			Metadata: map[string]string{
+				"tokenFamilyId": rotated.TokenFamilyID.String(),
+			},
+			IPAddress: normalizeIPPtr(meta.IPAddress),
+			TraceID:   meta.TraceID,
+			CreatedAt: now,
+		}); err != nil {
+			return err
+		}
+
+		newSession = rotated
+		user = u
+		accessToken = tok
+		expiresIn = expIn
+		return nil
 	})
-	if err != nil {
+	if txErr != nil {
+		var blocked *refreshUserBlockedError
+		if errors.As(txErr, &blocked) {
+			if blocked.missing {
+				return nil, newAppError(http.StatusUnauthorized, ErrCodeRefreshTokenInvalid, "セッションが無効です。再度ログインしてください。")
+			}
+			if blocked.status == UserStatusSuspended {
+				_ = s.sessions.RevokeAllByUserID(ctx, blocked.userID, RevokedReasonUserSuspended, now)
+				return nil, newAppError(http.StatusForbidden, ErrCodeUserSuspended, "このアカウントは現在利用停止中です。")
+			}
+			_ = s.sessions.RevokeAllByUserID(ctx, blocked.userID, RevokedReasonUserDeleted, now)
+			return nil, newAppError(http.StatusForbidden, ErrCodeUserDeleted, "このアカウントは退会済みです。")
+		}
 		switch {
-		case errors.Is(err, ErrNotFound):
+		case errors.Is(txErr, ErrNotFound):
 			return nil, newAppError(http.StatusUnauthorized, ErrCodeRefreshTokenInvalid, "セッションが無効です。再度ログインしてください。")
-		case errors.Is(err, ErrRefreshTokenReused):
+		case errors.Is(txErr, ErrRefreshTokenReused):
 			s.recordReuseDetected(ctx, currentHash, meta, now)
 			return nil, newAppError(http.StatusUnauthorized, ErrCodeRefreshTokenReused, "セキュリティ保護のためセッションを終了しました。再度ログインしてください。")
-		case errors.Is(err, ErrSessionRevoked):
+		case errors.Is(txErr, ErrSessionRevoked):
 			return nil, newAppError(http.StatusUnauthorized, ErrCodeRefreshTokenRevoked, "ログアウトされたか、セッションが無効になりました。再度ログインしてください。")
-		case errors.Is(err, ErrSessionExpired):
+		case errors.Is(txErr, ErrSessionExpired):
 			return nil, newAppError(http.StatusUnauthorized, ErrCodeRefreshTokenExpired, "セッションの有効期限が切れました。再度ログインしてください。")
 		default:
-			return nil, newInternalError(err)
+			return nil, newInternalError(txErr)
 		}
-	}
-
-	user, err := s.users.FindByID(ctx, newSession.UserID)
-	if err != nil {
-		if errors.Is(err, ErrNotFound) {
-			_ = s.sessions.RevokeByID(ctx, newSession.ID, newSession.UserID, RevokedReasonAdminRevoke, now)
-			return nil, newAppError(http.StatusUnauthorized, ErrCodeRefreshTokenInvalid, "セッションが無効です。再度ログインしてください。")
-		}
-		return nil, newInternalError(err)
-	}
-
-	switch user.Status {
-	case UserStatusSuspended:
-		_ = s.sessions.RevokeAllByUserID(ctx, user.ID, RevokedReasonUserSuspended, now)
-		return nil, newAppError(http.StatusForbidden, ErrCodeUserSuspended, "このアカウントは現在利用停止中です。")
-	case UserStatusDeleted:
-		_ = s.sessions.RevokeAllByUserID(ctx, user.ID, RevokedReasonUserDeleted, now)
-		return nil, newAppError(http.StatusForbidden, ErrCodeUserDeleted, "このアカウントは退会済みです。")
-	}
-
-	accessToken, expiresIn, err := s.tokens.IssueAccessToken(user, newSession.ID, now)
-	if err != nil {
-		return nil, newInternalError(err)
-	}
-
-	actorID := user.ID
-	if err := s.auditLogs.Record(ctx, &AuditLog{
-		ID:          uuid.New(),
-		ActorUserID: &actorID,
-		Action:      AuditActionSessionRefreshed,
-		TargetType:  "auth_session",
-		TargetID:    newSession.ID.String(),
-		Metadata: map[string]string{
-			"tokenFamilyId": newSession.TokenFamilyID.String(),
-		},
-		IPAddress: normalizeIPPtr(meta.IPAddress),
-		TraceID:   meta.TraceID,
-		CreatedAt: now,
-	}); err != nil {
-		return nil, newInternalError(err)
 	}
 
 	return &SessionResponse{

@@ -135,7 +135,7 @@ func TestPostgresAuthStoreIntegration(t *testing.T) {
 		t.Fatalf("UpdateProfile clear avatar failed: u=%+v err=%v", cleared, err)
 	}
 
-	// 4. セッション作成 → ローテーション → 再利用検知でファミリー全失効がコミットされること
+	// 4. セッション作成 → トランザクション内ローテーション失敗ロールバック → 正常ローテーション → 再利用検知でファミリー全失効コミット
 	_, hash1, err := GenerateRefreshToken()
 	if err != nil {
 		t.Fatalf("GenerateRefreshToken: %v", err)
@@ -158,27 +158,58 @@ func TestPostgresAuthStoreIntegration(t *testing.T) {
 		t.Fatalf("Sessions.Create failed: %v", err)
 	}
 
+	// トランザクション内で Rotate 後に失敗した場合、rotated_at と新セッション作成がロールバックされること
+	_, hashAbort, _ := GenerateRefreshToken()
+	abortErr := errors.New("audit write failed")
+	if err := store.WithinTransaction(ctx, func(txCtx context.Context) error {
+		if _, err := store.Sessions().Rotate(txCtx, RotateSessionParams{
+			CurrentTokenHash: hash1,
+			NewSessionID:     uuid.New(),
+			NewTokenHash:     hashAbort,
+			IPAddress:        &ip,
+			SlidingTTL:       24 * time.Hour,
+			Now:              now.Add(9 * time.Hour),
+		}); err != nil {
+			return err
+		}
+		return abortErr
+	}); !errors.Is(err, abortErr) {
+		t.Fatalf("expected abortErr, got %v", err)
+	}
+	unrotatedSess1, err := store.Sessions().FindByID(ctx, sess1.ID)
+	if err != nil || unrotatedSess1.RotatedAt != nil {
+		t.Fatalf("expected sess1 rotation rolled back, got sess=%+v err=%v", unrotatedSess1, err)
+	}
+
+	// 正常な原子的ローテーション（WithinTransaction 内）
 	_, hash2, _ := GenerateRefreshToken()
-	sess2, err := store.Sessions().Rotate(ctx, RotateSessionParams{
-		CurrentTokenHash: hash1,
-		NewSessionID:     uuid.New(),
-		NewTokenHash:     hash2,
-		IPAddress:        &ip,
-		SlidingTTL:       24 * time.Hour,
-		Now:              now.Add(10 * time.Hour),
-	})
-	if err != nil {
+	var sess2 *AuthSession
+	if err := store.WithinTransaction(ctx, func(txCtx context.Context) error {
+		var rErr error
+		sess2, rErr = store.Sessions().Rotate(txCtx, RotateSessionParams{
+			CurrentTokenHash: hash1,
+			NewSessionID:     uuid.New(),
+			NewTokenHash:     hash2,
+			IPAddress:        &ip,
+			SlidingTTL:       24 * time.Hour,
+			Now:              now.Add(10 * time.Hour),
+		})
+		return rErr
+	}); err != nil {
 		t.Fatalf("Sessions.Rotate failed: %v", err)
 	}
 
-	// 旧トークン再利用 → ErrRefreshTokenReused かつ sess2 も revoked になっていること
+	// 旧トークン再利用（WithinTransaction 内） → ErrRefreshTokenReused かつ sess2 も revoked がコミットされていること
 	_, hash3, _ := GenerateRefreshToken()
-	if _, err := store.Sessions().Rotate(ctx, RotateSessionParams{
-		CurrentTokenHash: hash1,
-		NewSessionID:     uuid.New(),
-		NewTokenHash:     hash3,
-		SlidingTTL:       24 * time.Hour,
-		Now:              now.Add(11 * time.Hour),
+	if err := store.WithinTransaction(ctx, func(txCtx context.Context) error {
+		_, rErr := store.Sessions().Rotate(txCtx, RotateSessionParams{
+			CurrentTokenHash: hash1,
+			NewSessionID:     uuid.New(),
+			NewTokenHash:     hash3,
+			SlidingTTL:       24 * time.Hour,
+			Now:              now.Add(11 * time.Hour),
+		})
+		return rErr
 	}); !errors.Is(err, ErrRefreshTokenReused) {
 		t.Fatalf("expected ErrRefreshTokenReused, got %v", err)
 	}

@@ -21,6 +21,7 @@ type messageResponse struct {
 
 type routerDeps struct {
 	corsAllowedOrigins []string
+	trustedProxies     []string
 	pingDB             func(context.Context) error
 	authHandler        *auth.Handler
 }
@@ -84,12 +85,21 @@ func main() {
 		log.Fatalf("failed to initialize auth service: %v", err)
 	}
 
-	authHandler := auth.NewHandler(authService, nil)
-	router := newRouter(routerDeps{
+	cleanupCtx, cancelCleanup := context.WithCancel(context.Background())
+	defer cancelCleanup()
+	rateLimiter := auth.NewIPRateLimiter(cfg.AuthRateLimitPerMin, nil)
+	rateLimiter.StartCleanup(cleanupCtx, time.Minute)
+
+	authHandler := auth.NewHandler(authService, rateLimiter)
+	router, err := newRouter(routerDeps{
 		corsAllowedOrigins: cfg.CORSAllowedOrigins,
+		trustedProxies:     cfg.TrustedProxies,
 		pingDB:             pingDB,
 		authHandler:        authHandler,
 	})
+	if err != nil {
+		log.Fatalf("failed to initialize router: %v", err)
+	}
 
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
@@ -106,8 +116,11 @@ func main() {
 	}
 }
 
-func newRouter(deps routerDeps) *gin.Engine {
+func newRouter(deps routerDeps) (*gin.Engine, error) {
 	router := gin.Default()
+	if err := auth.ConfigureTrustedProxies(router, deps.trustedProxies); err != nil {
+		return nil, err
+	}
 	router.Use(auth.CORSMiddleware(deps.corsAllowedOrigins))
 
 	router.GET("/health", func(c *gin.Context) {
@@ -130,5 +143,5 @@ func newRouter(deps routerDeps) *gin.Engine {
 		deps.authHandler.RegisterRoutes(router)
 	}
 
-	return router
+	return router, nil
 }
