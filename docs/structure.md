@@ -54,7 +54,7 @@ track_mapping/
 │   │   └── services/
 │   │       ├── location.js             # expo-location のラッパー
 │   │       ├── walkingRoute.mjs       # 徒歩経路API・座標検証・リクエスト間隔制御
-│   │       ├── mockLocation.mjs       # GPS不要の模擬散歩サービス
+│   │       ├── mockLocation.mjs       # GPS不要の模擬散歩サービス（模擬メンバーの散歩を含む）
 │   │       └── useLocation.js          # 権限・測位状態のフック
 │   └── tests/
 │       ├── domain.test.mjs             # npm run test:logic
@@ -74,7 +74,7 @@ track_mapping/
 │       ├── providers/                  # team-map-flow
 │       ├── repositories/               # team-game
 │       ├── screens/                    # team-entry / team-create / team-join / team-room / planning-map / checkin-map / game-result / challenge-detail
-│       ├── services/                   # location / mock-walk / walking-route / challenge-catalog / scoring / game-api など
+│       ├── services/                   # location / mock-walk / mock-teammates / walking-route / challenge-catalog / scoring / game-api など
 │       └── themes/                     # mobile
 ├── output/
 │   └── pdf/

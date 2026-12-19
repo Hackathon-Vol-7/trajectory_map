@@ -81,3 +81,79 @@ test('snap failures propagate so the planner can keep the old positions', async 
   const { service } = fixture({ async route() { throw new Error('徒歩経路が見つかりません。'); } });
   await assert.rejects(service.snapToRoads(demoChallenge.initialPins), { message: '徒歩経路が見つかりません。' });
 });
+
+const flush = () => new Promise(resolve => setImmediate(resolve));
+const teamPins = demoChallenge.initialPins.map((pin, index) => ({ ...pin, assigneeId: ['yui', 'yui', 'riku', null, 'me'][index] }));
+const teamMembers = [{ id: 'me', name: 'あなた', color: 'mint' }, { id: 'yui', name: 'ユイ', color: 'peach' }, { id: 'riku', name: 'リク', color: 'yellow' }];
+async function walkUntil(f, done, rounds = 400) {
+  for (let round = 0; round < rounds && !done(); round++) { f.advance(); await flush(); }
+}
+
+test('teammates walk their own pins in pin order and check in as themselves', async () => {
+  const f = fixture(), checked = new Set(['star-3']), calls = [], games = [];
+  const off = await f.service.watchPosition(() => {});
+  f.service.startTeammates({ members: teamMembers, pins: teamPins, userId: 'me', isChecked: id => checked.has(id),
+    async checkIn(request) { calls.push(request); checked.add(request.pinId); return { checkedPinIds: [...checked] }; }, onCheckIn: game => games.push(game) });
+  const initial = f.service.getSnapshot().teammates;
+  assert.deepEqual(initial.map(item => item.name), ['ユイ'], 'only members with unchecked assigned pins walk; riku\'s pin 3 is already checked');
+  assert.equal(initial[0].status, 'loading');
+  assert.equal(initial[0].position.latitude, teamPins[0].latitude - simulationConfig.startOffset);
+  await walkUntil(f, () => f.service.getSnapshot().teammates[0].status === 'done');
+  assert.deepEqual(calls.map(call => [call.userId, call.pinId]), [['yui', 'star-1'], ['yui', 'star-2']]);
+  for (const call of calls) {
+    const pin = teamPins.find(item => item.id === call.pinId);
+    assert.ok(distanceMeters(call.position, pin) < 0.01, 'checks in at the pin');
+    assert.equal(call.position.accuracy, simulationConfig.accuracy);
+  }
+  assert.equal(games.length, 2);
+  const yui = f.service.getSnapshot().teammates[0];
+  assert.equal(yui.targetPinId, null);
+  assert.ok(yui.trail.length > 2, 'trail is recorded');
+  assert.equal(f.service.getSnapshot().walking, false, 'the user does not move');
+  off();
+});
+
+test('teammate speed follows the shared speed setting', async () => {
+  const distanceAfter = async cycles => {
+    const f = fixture();
+    const off = await f.service.watchPosition(() => {});
+    for (let n = 0; n < cycles; n++) f.service.cycleSpeed();
+    f.service.startTeammates({ members: teamMembers, pins: teamPins, userId: 'me', isChecked: () => false, checkIn: async () => ({}) });
+    await flush();
+    const start = f.service.getSnapshot().teammates[0].position;
+    f.advance(); await flush();
+    const moved = distanceMeters(start, f.service.getSnapshot().teammates[0].position);
+    off();
+    return moved;
+  };
+  const normal = await distanceAfter(0), fast = await distanceAfter(1);
+  assert.ok(Math.abs(normal - simulationConfig.baseSpeed * simulationConfig.initialSpeed * simulationConfig.tickMs / 1000) < 0.01);
+  assert.ok(Math.abs(fast / normal - simulationConfig.speeds[2] / simulationConfig.initialSpeed) < 0.01);
+});
+
+test('teammate failures stay per member, retry resumes and stop discards late replies', async () => {
+  let failRoute = true, pending = null;
+  const route = async ([start, end]) => {
+    if (failRoute) throw new Error('経路なし');
+    return { path: [start, end], waypoints: [start, end] };
+  };
+  const f = fixture({ route: (points, options) => pending ? pending(points, options) : route(points) });
+  const off = await f.service.watchPosition(() => {});
+  const members = teamMembers.slice(0, 2);
+  f.service.startTeammates({ members, pins: teamPins, userId: 'me', isChecked: () => false, checkIn: async () => ({}) });
+  await flush();
+  assert.equal(f.service.getSnapshot().teammates[0].status, 'error');
+  assert.equal(f.service.getSnapshot().teammates[0].error, '経路なし');
+  failRoute = false;
+  f.service.retryTeammates(); await flush();
+  assert.equal(f.service.getSnapshot().teammates[0].status, 'walking');
+  let release;
+  pending = () => new Promise(resolve => { release = resolve; });
+  const stop = f.service.startTeammates({ members, pins: teamPins, userId: 'me', isChecked: () => false, checkIn: async () => ({}) });
+  assert.equal(f.service.getSnapshot().teammates[0].status, 'loading', 'starting again replaces the previous walkers');
+  stop(); stop();
+  assert.deepEqual(f.service.getSnapshot().teammates, []);
+  release({ path: [teamPins[0], teamPins[0]] }); await flush();
+  assert.deepEqual(f.service.getSnapshot().teammates, [], 'late replies after stop are ignored');
+  off();
+});

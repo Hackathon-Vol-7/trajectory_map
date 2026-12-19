@@ -8,8 +8,11 @@ import { colors } from '../theme';
 const latLng = point => [point.latitude, point.longitude];
 const attributionStyle = { color: '#31566A', fontSize: 10 };
 
+// Stable default so the teammate layers do not redraw on every render.
+const noTeammates = [];
+
 export default function GameMap({ pins, checkedPinIds = [], selectedPinId, onSelectPin, onMapPress, onMovePin,
-  region, position, walkingPath = [], walkedPath = [], centerRequest = 0, editable, bottomPadding = 280 }) {
+  region, position, walkingPath = [], walkedPath = [], teammates = noTeammates, centerRequest = 0, editable, bottomPadding = 280 }) {
   const container = useRef(null), map = useRef(null), tiles = useRef(null), layers = useRef(null);
   const latest = useRef(null);
   latest.current = { pins, region, position, editable, onMapPress, onSelectPin, onMovePin };
@@ -26,7 +29,7 @@ export default function GameMap({ pins, checkedPinIds = [], selectedPinId, onSel
     map.current = instance;
     tiles.current = L.tileLayer(mapConfig.tileUrl, { maxZoom: mapConfig.maxZoom, keepBuffer: 0, updateWhenIdle: true }).addTo(instance);
     tiles.current.on('tileerror', () => setTileError(true));
-    layers.current = { pins: L.layerGroup().addTo(instance), current: L.layerGroup().addTo(instance), paths: L.layerGroup().addTo(instance) };
+    layers.current = { pins: L.layerGroup().addTo(instance), current: L.layerGroup().addTo(instance), paths: L.layerGroup().addTo(instance), mates: L.layerGroup().addTo(instance) };
     instance.on('click', event => {
       if (latest.current.editable) latest.current.onMapPress?.({ latitude: event.latlng.lat, longitude: event.latlng.lng });
     });
@@ -62,9 +65,28 @@ export default function GameMap({ pins, checkedPinIds = [], selectedPinId, onSel
     if (!group) return;
     group.clearLayers();
     if (pins.length > 1) L.polyline((pins.length > 2 ? [...pins, pins[0]] : pins).map(latLng), { color: colors.primary, weight: 3, dashArray: '7 7', interactive: false }).addTo(group);
+    for (const mate of teammates) {
+      if (mate.trail.length < 2) continue;
+      L.polyline(mate.trail.map(latLng), { color: colors.ink, weight: 7, interactive: false }).addTo(group);
+      L.polyline(mate.trail.map(latLng), { color: mate.color, weight: 5, interactive: false }).addTo(group);
+    }
     if (walkingPath.length > 1) L.polyline(walkingPath.map(latLng), { color: colors.blue, weight: 5, interactive: false }).addTo(group);
     if (walkedPath.length > 1) L.polyline(walkedPath.map(latLng), { color: colors.success, weight: 5, interactive: false }).addTo(group);
-  }, [pins, walkingPath, walkedPath]);
+  }, [pins, walkingPath, walkedPath, teammates]);
+  useEffect(() => {
+    const group = layers.current?.mates;
+    if (!group) return;
+    group.clearLayers();
+    for (const mate of teammates) {
+      if (!mate.position) continue;
+      const element = document.createElement('div');
+      element.textContent = mate.name.slice(0, 1);
+      element.setAttribute('aria-label', `${mate.name}の現在地`);
+      Object.assign(element.style, { width: '24px', height: '24px', borderRadius: '50%', border: `2px solid ${colors.ink}`, boxSizing: 'border-box',
+        display: 'flex', alignItems: 'center', justifyContent: 'center', background: mate.color, color: colors.ink, fontWeight: '800', fontSize: '12px' });
+      L.marker(latLng(mate.position), { icon: L.divIcon({ html: element, className: '', iconSize: [24, 24], iconAnchor: [12, 12] }), interactive: false, keyboard: false }).addTo(group);
+    }
+  }, [teammates]);
   useEffect(() => {
     const group = layers.current?.current;
     if (!group) return;

@@ -90,7 +90,7 @@ async function launch(t) {
     await new Promise(resolve => setTimeout(resolve, afterClickMs));
   };
   await eventually(() => text().includes('誰と描く？'), errors.join('\n'));
-  return { click, fill, button, text, errors, watchers, window: dom.window,
+  return { click, fill, button, text, errors, watchers, window: dom.window, labelled: label => document.querySelector(`[aria-label="${label}"]`),
     async pan() {
       const map = document.querySelector('[aria-label="実地図。ドラッグで移動できます。"]');
       const pane = map.querySelector('.leaflet-map-pane');
@@ -188,16 +188,24 @@ test('create, edit, confirm, simulate walking, check in all pins and resume', as
   await eventually(() => app.text().includes('到達範囲外'));
   assert.equal(app.button('チェックインする').getAttribute('aria-disabled'), 'true');
   assert.ok(app.text().includes('担当 ユイ'), 'Check-in shows the selected pin assignee');
+  // ユイ is a demo teammate assigned to pin 1: she walks there on her own and checks in as herself.
+  assert.ok(app.text().includes('メンバーの状況'));
+  await eventually(() => app.labelled('ユイの現在地'), 'Teammate marker is shown on the map');
+  await eventually(() => app.text().includes('ユイ担当ピンにすべて到達') && app.text().includes('1 / 5'), `Teammate checks in pin 1: ${app.text().slice(-400)}`);
+  await eventually(() => app.labelled('ピン1 到達済み'), 'Map marks pin 1 as checked');
+  assert.ok(!app.text().includes('リク'), 'Members without assigned pins do not walk');
   await app.pan();
   await app.click('地図全体を表示');
   await app.click('拡大');
   await app.click('縮小');
-  await app.click('ピン1へ歩く');
+  await app.click('地点一覧');
+  await app.click('ピン2を選択');
+  await app.click('ピン2へ歩く');
   assert.equal(app.button('チェックインする').getAttribute('aria-disabled'), 'true');
   await eventually(() => app.button('一時停止'));
   await app.click('一時停止');
   await app.click('速度 100倍');
-  for (let index = 0; index < demoChallenge.initialPins.length; index++) {
+  for (let index = 1; index < demoChallenge.initialPins.length; index++) {
     await app.click(`ピン${index + 1}へ歩く`);
     await eventually(() => app.button('チェックインする')?.getAttribute('aria-disabled') !== 'true' && app.button('チェックインする'));
     await app.click('チェックインする');

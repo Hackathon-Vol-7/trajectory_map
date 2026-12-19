@@ -32,7 +32,17 @@ export default function CheckInMap({ initialGame, team, user, repository, locati
   const back = useCallback(() => { if (!action.busy) onBack(); }, [action.busy, onBack]);
   useBack(back);
   const fetchGame = useCallback(() => repository.getGame(initialGame.id), [repository, initialGame.id]);
-  const polling = usePolling(fetchGame, next => setGame(previous => next.checkedPinIds.length >= previous.checkedPinIds.length ? next : previous), !completed);
+  // Polled and teammate check-in results never lower the progress already shown.
+  const acceptGame = useCallback(next => setGame(previous => next.checkedPinIds.length >= previous.checkedPinIds.length ? next : previous), []);
+  const polling = usePolling(fetchGame, acceptGame, !completed);
+  const checkedIds = useRef(game.checkedPinIds);
+  checkedIds.current = game.checkedPinIds;
+  useEffect(() => {
+    if (completed || !simulation?.startTeammates) return;
+    return simulation.startTeammates({ members: team?.members ?? [], pins: initialGame.pins, userId: user.id,
+      isChecked: id => checkedIds.current.includes(id),
+      checkIn: request => repository.checkIn({ gameId: initialGame.id, ...request }), onCheckIn: acceptGame });
+  }, [simulation, completed, team, initialGame, user.id, repository, acceptGame]);
   useEffect(() => {
     if (completed) return;
     const timer = setInterval(() => setNow(Date.now()), rules.arrivalClockMs);
@@ -72,6 +82,16 @@ export default function CheckInMap({ initialGame, team, user, repository, locati
     if (location.position) setCenterRequest(value => value + 1);
     else { pendingCenter.current = true; location.retry(); }
   }
+  const teammates = walk?.teammates ?? [];
+  const pinNumber = id => game.pins.findIndex(item => item.id === id) + 1;
+  function teammateStatus(mate) {
+    const target = game.pins.find(item => item.id === mate.targetPinId);
+    if (mate.status === 'error') return mate.error;
+    if (mate.status === 'done' || !target) return '担当ピンにすべて到達';
+    if (mate.status === 'loading') return `ピン${pinNumber(target.id)}への経路を取得中…`;
+    if (mate.status === 'checking') return `ピン${pinNumber(target.id)}にチェックイン中…`;
+    return `ピン${pinNumber(target.id)}へ移動中（あと${Math.round(distanceMeters(mate.position, target))} m）`;
+  }
   const distance = arrival.distance === null ? '—' : `${Math.round(arrival.distance)} m`;
   const accuracy = Number.isFinite(location.position?.accuracy) ? `±${Math.round(location.position.accuracy)} m` : '—';
   const stateText = checked ? '到達済み' : !permitted ? '位置情報を許可してください' : location.busy ? '現在地を取得しています…' : location.error || arrival.reason;
@@ -79,7 +99,8 @@ export default function CheckInMap({ initialGame, team, user, repository, locati
     <MapLayout title="チェックイン" onBack={back} onLocate={locate}
       right={<IconButton name="menu" label="地点一覧" onPress={() => setSheet('pins')} />}
       mapProps={{ pins: game.pins, checkedPinIds: game.checkedPinIds, selectedPinId: selected, onSelectPin: id => { simulation?.stop(); setSelected(id); },
-        walkingPath: walk?.path, walkedPath: walk?.trail, region: game.challenge.initialRegion, position: location.position, centerRequest, editable: false }}>
+        walkingPath: walk?.path, walkedPath: walk?.trail,
+        teammates: teammates.map(mate => ({ id: mate.id, name: mate.name, color: colors[mate.color] ?? colors.mint, position: mate.position, trail: mate.trail })), region: game.challenge.initialRegion, position: location.position, centerRequest, editable: false }}>
       <View style={styles.row}><Text style={[textStyles.heading, styles.grow]}>{completed ? 'すべての地点に到達！' : `ピン${pinIndex + 1}にチェックイン`}</Text><Text style={textStyles.purple}>{game.checkedPinIds.length} / {game.pins.length}</Text></View>
       {!completed && <View style={styles.assignee}>
         {assignee && <Avatar color={assignee.color} size={20} />}
@@ -88,6 +109,18 @@ export default function CheckInMap({ initialGame, team, user, repository, locati
       <View style={styles.progress} accessibilityLabel={`${game.pins.length}地点中${game.checkedPinIds.length}地点に到達`}>
         {game.pins.map((item, index) => <View key={item.id} style={[styles.segment, { backgroundColor: index < game.checkedPinIds.length ? colors.success : colors.line }]} />)}
       </View>
+      {!completed && teammates.length > 0 && <View style={styles.mates}>
+        <Text style={textStyles.label}>メンバーの状況</Text>
+        {teammates.map(mate => {
+          const status = teammateStatus(mate);
+          return <View key={mate.id} style={styles.mate} accessible accessibilityLabel={`${mate.name} ${status}`}>
+            <Avatar color={mate.color} size={20} />
+            <Text style={styles.mateName}>{mate.name}</Text>
+            <Text style={[styles.mateStatus, mate.status === 'error' && styles.mateError]}>{status}</Text>
+          </View>;
+        })}
+        {teammates.some(mate => mate.status === 'error') && <Button label="メンバーの移動を再試行" variant="ghost" onPress={simulation.retryTeammates} style={styles.retry} />}
+      </View>}
       <View style={[styles.arrival, { backgroundColor: eligible || checked || completed ? colors.successSoft : colors.background }]}>
         <Text style={[styles.state, { color: eligible || checked || completed ? colors.success : colors.muted }]}>{completed ? '全地点の到達を確認しました' : stateText}</Text>
         {!completed && <Text style={styles.distance}>距離 {distance} / 精度 {accuracy}</Text>}
@@ -122,6 +155,8 @@ export default function CheckInMap({ initialGame, team, user, repository, locati
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 }, assignee: { flexDirection: 'row', alignItems: 'center', gap: 6 }, assigneeText: { fontSize: 13 }, pinAssignee: { fontSize: 12, color: colors.muted }, grow: { flex: 1 }, progress: { flexDirection: 'row', gap: 6, marginBottom: 8 }, segment: { flex: 1, height: 6, borderRadius: 4 },
   arrival: { borderRadius: 16, paddingHorizontal: 16, paddingVertical: 18, gap: 8 }, state: { fontSize: 15, fontWeight: '700', lineHeight: 22 }, distance: { color: colors.ink, fontSize: 13, fontWeight: '600' },
+  mates: { gap: 6, marginBottom: 8 }, mate: { flexDirection: 'row', alignItems: 'center', gap: 8 }, mateName: { color: colors.ink, fontSize: 13, fontWeight: '700' },
+  mateStatus: { flex: 1, color: colors.muted, fontSize: 12 }, mateError: { color: colors.error },
   notice: { color: colors.muted, fontSize: 12, lineHeight: 20, textAlign: 'center' }, retry: { minHeight: 36, paddingVertical: 4 },
   pinRow: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 14, borderBottomWidth: 1, borderBottomColor: colors.line }, pinBadge: { width: 32, height: 32, borderRadius: 18, alignItems: 'center', justifyContent: 'center' }, pinNumber: { color: colors.surface, fontWeight: '800' },
 });
