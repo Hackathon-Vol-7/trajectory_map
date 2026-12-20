@@ -10,12 +10,20 @@ track_mapping/
 ├── api/
 │   ├── cmd/
 │   │   └── server/
-│   │       ├── main.go                 # Go API
+│   │       ├── main.go                 # Go API（Gin・PostgreSQL接続）
 │   │       └── main_test.go
+│   ├── internal/
+│   │   ├── auth/                       # Auth0認証・セッション管理・ユーザーAPI
+│   │   ├── checkin/                    # チェックイン到達判定
+│   │   ├── db/                         # PostgreSQLプール接続・マイグレーション適用
+│   │   ├── geo/                        # 座標・距離計算
+│   │   └── scoring/                    # 図形・距離採点ロジック
+│   ├── migrations/                     # PostgreSQL初期スキーマSQL（001_init_auth.sql 等）
 │   ├── .air.toml
 │   ├── .dockerignore
 │   ├── Dockerfile
-│   └── go.mod
+│   ├── go.mod
+│   └── go.sum
 ├── mobile/
 │   ├── App.js                          # プレビュー用の組み立て（モックRepository・デモデータを注入）
 │   ├── app.json                        # Expo設定（expo-locationの権限文言）
@@ -71,11 +79,11 @@ track_mapping/
 │   ├── 地図アート対戦アプリ_要件定義書.docx
 │   └── spec/
 │       ├── components/                 # game-map / location-permission-sheet / plan-confirmation-sheet / shared-ui / shape-icon / assignee-picker / pin-badge
-│       ├── models/                     # team-game
+│       ├── models/                     # auth / team-game
 │       ├── providers/                  # team-map-flow
-│       ├── repositories/               # team-game
+│       ├── repositories/               # auth / team-game
 │       ├── screens/                    # team-entry / team-create / team-join / team-room / planning-map / checkin-map / game-result / challenge-detail
-│       ├── services/                   # location / mock-walk / mock-teammates / walking-route / challenge-catalog / scoring / game-api など
+│       ├── services/                   # auth-api / location / mock-walk / mock-teammates / walking-route / challenge-catalog / scoring / game-api など
 │       └── themes/                     # mobile
 ├── output/
 │   └── pdf/
