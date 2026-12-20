@@ -74,7 +74,8 @@
     { "id": "pin-1", "latitude": 35.68404, "longitude": 139.7671 }
   ],
   "status": "active",
-  "checkedPinIds": ["pin-1"]
+  "checkedPinIds": ["pin-1"],
+  "checkedBy": { "pin-1": "user-1" }
 }
 ```
 
@@ -84,6 +85,7 @@
 | `pins` | 配列の順番が接続順。最後のピンから先頭へ閉じる |
 | `status` | `planning`（計画中）/ `active`（実施中）/ `completed`（全ピン到達） |
 | `checkedPinIds` | 到達済みのピン ID。到達した順 |
+| `checkedBy` | 到達済みピン ID → チェックインした利用者 ID。結果画面の「チェックインした人」に使う。**API は未実装（モック Repository のみ対応）** |
 
 ### 3.2 Position（チェックインで送る現在地）
 

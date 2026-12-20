@@ -32,33 +32,45 @@ track_mapping/
 │   ├── Dockerfile
 │   ├── .dockerignore
 │   ├── src/
-│   │   ├── TeamMapFlow.js              # 画面遷移の制御（entry/create/join/room/planning/checkin）
+│   │   ├── TeamMapFlow.js              # 画面遷移の制御（entry/create/join/room/planning/checkin/result）
 │   │   ├── config.mjs                  # ルール値とデモデータ
 │   │   ├── domain.mjs                  # 検証・距離・到達判定などの純粋ロジック
+│   │   ├── scoring.mjs                 # 採点（api/internal/scoring の移植）
+│   │   ├── challenges.mjs              # お題の単位図形と計画用Challengeの生成
 │   │   ├── hooks.js                    # useAsyncAction / useBack / usePolling
 │   │   ├── theme.js                    # 色・タイポグラフィ
 │   │   ├── components/
 │   │   │   ├── ui.js                   # Button / IconButton / Screen / BottomSheet / Message など
 │   │   │   ├── Avatar.js
+│   │   │   ├── SimulationControls.js   # 模擬散歩の速度・歩行操作
 │   │   │   ├── Icon.js
 │   │   │   ├── LocationPermissionSheet.js
+│   │   │   ├── ShapeIcon.js            # お題の図形アイコン
+│   │   │   ├── PinBadge.js             # 一覧用のピン番号の丸
 │   │   │   └── TeamIllustration.js
 │   │   ├── features/
+│   │   │   ├── challenge/              # ChallengeDetail（抽選されたお題と目標距離の選択）
 │   │   │   ├── team/                   # TeamEntry / TeamCreate / TeamJoin / TeamRoom / TeamPreview
-│   │   │   ├── planning/               # PlanningMap / PlanConfirmationSheet
-│   │   │   └── checkin/                # CheckInMap
+│   │   │   ├── planning/               # PlanningMap / PlanConfirmationSheet / AssigneePicker
+│   │   │   ├── checkin/                # CheckInMap
+│   │   │   └── result/                 # GameResult（完成図形と採点結果）
 │   │   ├── map/
 │   │   │   ├── GameMap.native.js       # react-native-maps による地図
-│   │   │   ├── GameMap.web.js          # Web用のSVG模式図
+│   │   │   ├── GameMap.web.js          # Web用のLeaflet実地図
 │   │   │   └── MapLayout.js            # 地図と下部パネルのレイアウト
 │   │   ├── repositories/
 │   │   │   └── mockRepository.mjs      # 端末内のモックRepository
 │   │   └── services/
 │   │       ├── location.js             # expo-location のラッパー
+│   │       ├── walkingRoute.mjs       # 徒歩経路API・座標検証・リクエスト間隔制御
+│   │       ├── mockLocation.mjs       # GPS不要の模擬散歩サービス（模擬メンバーの散歩を含む）
 │   │       └── useLocation.js          # 権限・測位状態のフック
 │   └── tests/
 │       ├── domain.test.mjs             # npm run test:logic
+│       ├── walkingRoute.test.mjs      # 徒歩経路とエラー処理
+│       ├── mockLocation.test.mjs      # 模擬歩行と停止処理
 │       ├── repository.test.mjs         # npm run test:logic
+│       ├── scoring.test.mjs            # 採点（Go版と同じ入力・期待値）
 │       └── ui/
 │           └── flow.test.mjs           # npm run test:ui（Webエクスポートをjsdomで操作）
 ├── docs/
@@ -66,12 +78,12 @@ track_mapping/
 │   ├── frontend-plan.md                # チーム・地図・チェックインの設計計画
 │   ├── 地図アート対戦アプリ_要件定義書.docx
 │   └── spec/
-│       ├── components/                 # game-map / location-permission-sheet / plan-confirmation-sheet / shared-ui
+│       ├── components/                 # game-map / location-permission-sheet / plan-confirmation-sheet / shared-ui / shape-icon / assignee-picker / pin-badge
 │       ├── models/                     # auth / team-game
 │       ├── providers/                  # team-map-flow
 │       ├── repositories/               # auth / team-game
-│       ├── screens/                    # team-entry / team-create / team-join / team-room / planning-map / checkin-map
-│       ├── services/                   # auth-api / location
+│       ├── screens/                    # team-entry / team-create / team-join / team-room / planning-map / checkin-map / game-result / challenge-detail
+│       ├── services/                   # auth-api / location / mock-walk / mock-teammates / walking-route / challenge-catalog / scoring / game-api など
 │       └── themes/                     # mobile
 ├── output/
 │   └── pdf/

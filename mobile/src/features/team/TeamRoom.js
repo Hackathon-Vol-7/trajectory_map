@@ -4,9 +4,10 @@ import * as Clipboard from 'expo-clipboard';
 import Avatar from '../../components/Avatar';
 import { Button, Card, Message, Screen, textStyles } from '../../components/ui';
 import { useAsyncAction, useBack, usePolling } from '../../hooks';
+import { demoMembers } from '../../config.mjs';
 import { colors } from '../../theme';
 
-export default function TeamRoom({ initialTeam, user, repository, onBack, onChooseChallenge, onResume }) {
+export default function TeamRoom({ initialTeam, user, repository, onBack, onDrawChallenge, onResume }) {
   const [team, setTeam] = useState(initialTeam);
   const [game, setGame] = useState(null);
   const [copied, setCopied] = useState(false);
@@ -16,6 +17,13 @@ export default function TeamRoom({ initialTeam, user, repository, onBack, onChoo
   const fetchData = useCallback(() => Promise.all([repository.getTeam(initialTeam.id), repository.getGameForTeam(initialTeam.id)]), [repository, initialTeam.id]);
   const polling = usePolling(fetchData, ([nextTeam, nextGame]) => { setTeam(nextTeam); setGame(nextGame); });
   const isLeader = team.members.some(member => member.id === user.id && member.role === 'leader');
+  // Preview only: the mock repository can add sample teammates so pins can be assigned.
+  const canAddDemoMember = typeof repository.addDemoMember === 'function' && isLeader
+    && demoMembers.some(sample => !team.members.some(member => member.id === sample.id));
+  async function addDemoMember() {
+    const next = await action.run(() => repository.addDemoMember({ teamId: team.id, userId: user.id }));
+    if (next) setTeam(next);
+  }
   async function copyCode() {
     const ok = await action.run(async () => {
       const copied = await Clipboard.setStringAsync(team.inviteCode);
@@ -25,12 +33,12 @@ export default function TeamRoom({ initialTeam, user, repository, onBack, onChoo
     if (ok) setCopied(true);
   }
   async function start() {
-    if (game) { onResume(game); return; }
-    const challenge = await action.run(() => onChooseChallenge(team));
-    if (challenge) onResume(null, challenge, team);
+    if (game) { onResume(game, null, team); return; }
+    const challenge = await action.run(() => repository.drawChallenge({ teamId: team.id, userId: user.id }));
+    if (challenge) onDrawChallenge(challenge, team);
   }
   const footer = game || isLeader
-    ? <Button label={game ? 'チェックインを再開する' : '距離を設定する →'} onPress={start} busy={action.busy} disabled={polling.loading || Boolean(polling.error)} />
+    ? <Button label={game ? 'チェックインを再開する' : 'お題を引く →'} onPress={start} busy={action.busy} disabled={polling.loading || Boolean(polling.error)} />
     : <View style={styles.wait}><Text style={[textStyles.body, { textAlign: 'center' }]}>リーダーが開始するまでお待ちください</Text></View>;
   return <Screen title="チームルーム" onBack={back} footer={footer}>
     <View style={styles.intro}><Text style={textStyles.title}>{team.name}</Text><Text style={textStyles.body}>コードを送って、仲間を集めよう。</Text></View>
@@ -48,6 +56,7 @@ export default function TeamRoom({ initialTeam, user, repository, onBack, onChoo
         <Avatar color={member.color} size={40} /><Text style={styles.memberName}>{member.name}</Text>
         {member.role === 'leader' ? <View style={styles.badge}><Text style={styles.badgeText}>リーダー</Text></View> : <Text style={styles.present}>● 参加中</Text>}
       </View>)}</Card>
+      {canAddDemoMember && <Button variant="ghost" label="サンプルメンバーを追加" onPress={addDemoMember} busy={action.busy} style={styles.refresh} />}
     </View>
   </Screen>;
 }

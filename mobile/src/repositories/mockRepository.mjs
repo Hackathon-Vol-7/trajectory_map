@@ -1,11 +1,15 @@
-import { demoTeams, rules as defaultRules } from '../config.mjs';
+import { challengeCatalog, demoMembers as defaultDemoMembers, demoTeams, rules as defaultRules, scoringConfig } from '../config.mjs';
 import { arrivalState, nameError, normalizeCode, planError, validCode } from '../domain.mjs';
+import { scoreShape } from '../scoring.mjs';
 
 const copy = value => JSON.parse(JSON.stringify(value));
 
-export function createMockRepository({ rules = defaultRules, now = Date.now, seedTeams = demoTeams } = {}) {
+export function createMockRepository({ rules = defaultRules, now = Date.now, seedTeams = demoTeams, challenges = challengeCatalog, demoMembers = defaultDemoMembers, random = () => Math.random() } = {}) {
   const teams = new Map(seedTeams.map(team => [team.id, copy(team)]));
   const games = new Map();
+  // Private like a server table: gameId -> Map(pinId -> arrival coordinate). Never copied into Game.
+  const arrivals = new Map();
+  const draws = new Map(); // teamId -> drawn ChallengeSummary; fixed once drawn
   let sequence = 0;
   const makeId = prefix => `${prefix}-${now()}-${++sequence}`;
   const teamById = id => {
@@ -50,6 +54,20 @@ export function createMockRepository({ rules = defaultRules, now = Date.now, see
       if (!team.members.some(member => member.id === user.id)) team.members.push({ ...user, role: 'member' });
       return copy(team);
     },
+    async addDemoMember({ teamId, userId }) {
+      const team = teamById(teamId);
+      if (memberOf(team, userId).role !== 'leader') throw new Error('メンバーを追加できるのはリーダーだけです。');
+      const next = demoMembers.find(sample => !team.members.some(member => member.id === sample.id));
+      if (!next) throw new Error('追加できるサンプルメンバーがいません。');
+      team.members.push({ ...copy(next), role: 'member' });
+      return copy(team);
+    },
+    async drawChallenge({ teamId, userId }) {
+      const team = teamById(teamId);
+      if (memberOf(team, userId).role !== 'leader') throw new Error('お題を引けるのはリーダーだけです。');
+      if (!draws.has(teamId)) draws.set(teamId, challenges[Math.floor(random() * challenges.length)]);
+      return copy(draws.get(teamId));
+    },
     async getTeam(id) { return copy(teamById(id)); },
     async getGameForTeam(teamId) {
       teamById(teamId);
@@ -62,7 +80,12 @@ export function createMockRepository({ rules = defaultRules, now = Date.now, see
       if (existing) return copy(existing);
       const error = planError(pins, challenge);
       if (error) throw new Error(error);
-      const game = { id: makeId('game'), teamId, challenge: copy(challenge), pins: copy(pins), status: 'active', checkedPinIds: [] };
+      const team = teamById(teamId);
+      if (pins.some(pin => pin.assigneeId != null && !team.members.some(item => item.id === pin.assigneeId))) {
+        throw new Error('ピンの担当者がチームに参加していません。');
+      }
+      const stored = pins.map(pin => ({ ...copy(pin), assigneeId: pin.assigneeId ?? null }));
+      const game = { id: makeId('game'), teamId, challenge: copy(challenge), pins: stored, status: 'active', checkedPinIds: [], checkedBy: {} };
       games.set(game.id, game);
       return copy(game);
     },
@@ -77,8 +100,19 @@ export function createMockRepository({ rules = defaultRules, now = Date.now, see
       const state = arrivalState(pin, position, rules, now());
       if (!state.eligible) throw new Error(state.reason);
       game.checkedPinIds.push(pinId);
+      game.checkedBy[pinId] = userId;
+      if (!arrivals.has(game.id)) arrivals.set(game.id, new Map());
+      arrivals.get(game.id).set(pinId, { latitude: position.latitude, longitude: position.longitude });
       if (game.checkedPinIds.length === game.pins.length) game.status = 'completed';
       return copy(game);
+    },
+    async getScore(gameId, { trails } = {}) {
+      const game = gameById(gameId);
+      if (game.status !== 'completed') throw new Error('まだ全ピンに到達していません。');
+      const reached = arrivals.get(game.id);
+      const points = game.pins.map(pin => reached.get(pin.id));
+      const score = scoreShape({ shape: game.challenge.shape, points, targetMeters: game.challenge.targetMeters, trails }, scoringConfig);
+      return { gameId: game.id, logicVersion: scoringConfig.logicVersion, ...score };
     },
   };
 }

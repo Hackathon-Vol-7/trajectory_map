@@ -1,9 +1,11 @@
 # 計画確認パネル
 
-- props: `visible`, `challenge`, `pins`, `busy`, `error`, `onClose`, `onConfirm`。
+- props: `visible`, `challenge`, `pins`, `members`, `userId`, `busy`, `error`, `onClose`, `onConfirm`。
 - 地図上に半透明の紺色背景と、画面下端の白いパネル。上端角丸28、左右24、上20、下は安全領域。
 - 上からハンドル、見出し「この計画で始めますか？」、説明「開始後はピンの位置と順番が固定されます。」。
 - 淡色カードにお題名・地点数、周長と目標距離をkm小数2桁で表示。
+- 淡色カードの下に見出し「担当」（`textStyles.label`）と、ピンの順に1行ずつ、左から `PinBadge`（`pin-badge.md`、サイズ24）、担当がメンバーなら `Avatar`（サイズ20）、担当の表示名（`assigneeLabel`、`textStyles.label`、未定は `colors.muted`）を間隔8で並べる。行の最小高さ32、`accessibilityLabel`「ピンN {表示名}」。
+- 担当が未定のピンが1つ以上あれば、`Message`（tone `neutral`）で「担当が未定のピンがあります。チームの誰でもチェックインできます。」を表示する。確定は妨げない。
 - 「私有地や水辺などを避け、安全に到達できる場所か確認してください。」を表示。
 - 「ピンの配置を修正する」は閉じる。「計画を確定する」はRepositoryへ送信。
 - 送信中は背景タップ・戻る・ボタンによる再操作を禁止。失敗は開いたままメッセージと再試行。

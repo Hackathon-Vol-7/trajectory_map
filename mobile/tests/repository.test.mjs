@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMockRepository } from '../src/repositories/mockRepository.mjs';
-import { demoChallenge, demoUser } from '../src/config.mjs';
+import { challengeCatalog, demoChallenge, demoMembers, demoUser, scoringConfig } from '../src/config.mjs';
+import { scoreShape } from '../src/scoring.mjs';
 
 const now = 1_000_000;
 const setup = async () => {
@@ -58,6 +59,7 @@ test('failed check-ins do not change progress, valid duplicate submissions count
   await assert.rejects(repository.checkIn({ ...input, position: { ...input.position, latitude: 0 } }), /範囲外/);
   await assert.rejects(repository.checkIn({ ...input, position: { ...input.position, accuracy: null } }), /精度/);
   assert.equal((await repository.getGame(game.id)).checkedPinIds.length, 0);
+  assert.deepEqual((await repository.getGame(game.id)).checkedBy, {}, 'failed check-ins are not recorded');
   await Promise.all([repository.checkIn(input), repository.checkIn(input)]);
   assert.equal((await repository.getGame(game.id)).checkedPinIds.length, 1);
 });
@@ -71,4 +73,67 @@ test('completion is returned only after every required pin has been accepted', a
     assert.equal(game.status, index === game.pins.length - 1 ? 'completed' : 'active');
   }
   assert.equal(game.checkedPinIds.length, game.pins.length);
+  assert.deepEqual(game.checkedBy, Object.fromEntries(game.pins.map(pin => [pin.id, demoUser.id])), 'checkedBy records who checked in each pin');
+});
+
+test('score is refused before completion and uses actual arrival positions, not planned pins', async () => {
+  const { repository, payload } = await setup();
+  let game = await repository.confirmPlan(payload);
+  await assert.rejects(repository.getScore(game.id), { message: 'まだ全ピンに到達していません。' });
+  // Arrive 20 m north of every pin (inside the 50 m radius), so actual and planned shapes differ in position.
+  const north = 20 / 111_195;
+  const arrive = pin => ({ latitude: pin.latitude + north, longitude: pin.longitude, accuracy: 8, timestamp: now });
+  for (const pin of game.pins) {
+    game = await repository.checkIn({ gameId: game.id, userId: demoUser.id, pinId: pin.id, position: arrive(pin) });
+  }
+  // A duplicate submission from elsewhere in range must not overwrite the first arrival.
+  await repository.checkIn({ gameId: game.id, userId: demoUser.id, pinId: game.pins[0].id, position: { ...game.pins[0], accuracy: 8, timestamp: now } });
+  assert.equal(Object.hasOwn(game, 'arrivals'), false, 'Arrival positions stay inside the repository');
+  const score = await repository.getScore(game.id);
+  const expected = scoreShape({ shape: demoChallenge.shape, points: game.pins.map(arrive), targetMeters: demoChallenge.targetMeters });
+  assert.deepEqual(score, { gameId: game.id, logicVersion: scoringConfig.logicVersion, ...expected });
+  assert.equal(score.shape.traceAccuracy, null, 'no trails, no edge tracing');
+  const trails = [game.pins.map(arrive)];
+  const traced = await repository.getScore(game.id, { trails });
+  assert.deepEqual(traced.shape, scoreShape({ shape: demoChallenge.shape, points: game.pins.map(arrive), targetMeters: demoChallenge.targetMeters, trails }).shape, 'trails are passed to scoring');
+});
+
+test('the challenge is drawn uniformly, fixed per team, and only by the leader', async () => {
+  const draws = [0, 0.999, 0.5];
+  const repository = createMockRepository({ now: () => now, random: () => draws.shift() });
+  const first = await repository.createTeam({ name: 'A', user: demoUser });
+  const second = await repository.createTeam({ name: 'B', user: demoUser });
+  const drawnA = await repository.drawChallenge({ teamId: first.id, userId: demoUser.id });
+  assert.deepEqual(drawnA, JSON.parse(JSON.stringify(challengeCatalog[0])));
+  drawnA.name = 'changed';
+  assert.equal((await repository.drawChallenge({ teamId: first.id, userId: demoUser.id })).id, challengeCatalog[0].id, 'Redraw returns the same challenge');
+  assert.equal((await repository.drawChallenge({ teamId: second.id, userId: demoUser.id })).id, challengeCatalog.at(-1).id);
+  assert.equal(draws.length, 1, 'random is called once per team');
+  const custom = createMockRepository({ challenges: [challengeCatalog[1]], random: () => 0.7 });
+  const team = await custom.createTeam({ name: 'C', user: demoUser });
+  assert.equal((await custom.drawChallenge({ teamId: team.id, userId: demoUser.id })).id, challengeCatalog[1].id);
+  await custom.addDemoMember({ teamId: team.id, userId: demoUser.id });
+  await assert.rejects(custom.drawChallenge({ teamId: team.id, userId: demoMembers[0].id }), { message: 'お題を引けるのはリーダーだけです。' });
+});
+
+test('assignees must be team members; missing assignees are stored as unassigned', async () => {
+  const { repository, team, payload } = await setup();
+  const bad = payload.pins.map((pin, index) => ({ ...pin, assigneeId: index === 0 ? 'stranger' : null }));
+  await assert.rejects(repository.confirmPlan({ ...payload, pins: bad }), { message: 'ピンの担当者がチームに参加していません。' });
+  await repository.addDemoMember({ teamId: team.id, userId: demoUser.id });
+  const pins = payload.pins.map((pin, index) => (index === 0 ? { ...pin, assigneeId: demoMembers[0].id } : index === 1 ? { ...pin, assigneeId: demoUser.id } : { ...pin }));
+  const game = await repository.confirmPlan({ ...payload, pins });
+  assert.deepEqual(game.pins.map(pin => pin.assigneeId), [demoMembers[0].id, demoUser.id, null, null, null]);
+});
+
+test('sample members are added in order by the leader only, until none are left', async () => {
+  const { repository, team } = await setup();
+  let current = team;
+  for (const sample of demoMembers) {
+    current = await repository.addDemoMember({ teamId: team.id, userId: demoUser.id });
+    assert.deepEqual(current.members.at(-1), { ...sample, role: 'member' });
+  }
+  assert.equal(current.members.length, 1 + demoMembers.length);
+  await assert.rejects(repository.addDemoMember({ teamId: team.id, userId: demoUser.id }), { message: '追加できるサンプルメンバーがいません。' });
+  await assert.rejects(repository.addDemoMember({ teamId: team.id, userId: demoMembers[0].id }), { message: 'メンバーを追加できるのはリーダーだけです。' });
 });
